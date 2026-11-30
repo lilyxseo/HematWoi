@@ -249,7 +249,7 @@ export default function CalendarPage() {
         <div className="min-w-0 space-y-6 lg:sticky lg:top-[calc(var(--app-topbar-h,64px)+1.5rem)]">
           <section
             aria-label="Kategori terpilih"
-            className="rounded-3xl border border-border bg-surface-1/85 p-4 shadow-sm"
+            className="rounded-3xl border border-border bg-surface-1/80 p-4 shadow-sm"
           >
             <div className="flex items-start gap-3">
               <Tag className="mt-0.5 h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
