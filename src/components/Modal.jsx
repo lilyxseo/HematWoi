@@ -5,11 +5,11 @@ import { X } from "lucide-react";
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export default function Modal({ open, title, children, onClose }) {
+export default function Modal({ open, title, children, onClose, maxWidthClassName = "max-w-lg", busy = false }) {
   const titleId = useId();
   const dialogRef = useRef(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  onCloseRef.current = busy ? undefined : onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -59,7 +59,7 @@ export default function Modal({ open, title, children, onClose }) {
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 px-3 py-4 backdrop-blur-sm sm:px-4 sm:py-6"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose?.();
+        if (event.target === event.currentTarget && !busy) onClose?.();
       }}
     >
       <div
@@ -68,7 +68,7 @@ export default function Modal({ open, title, children, onClose }) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="card flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden p-0 shadow-2xl focus:outline-none sm:max-h-[85dvh]"
+        className={`card flex max-h-[calc(100dvh-2rem)] w-full ${maxWidthClassName} min-w-0 flex-col overflow-hidden !p-0 shadow-2xl focus:outline-none sm:max-h-[85dvh]`}
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle bg-surface px-4 py-4 sm:px-6">
           <h2 id={titleId} className="min-w-0 text-base font-semibold text-text">{title}</h2>
@@ -76,6 +76,7 @@ export default function Modal({ open, title, children, onClose }) {
             type="button"
             className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-surface-alt hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             onClick={onClose}
+            disabled={busy}
             aria-label="Tutup dialog"
           >
             <X className="h-5 w-5" aria-hidden="true" />

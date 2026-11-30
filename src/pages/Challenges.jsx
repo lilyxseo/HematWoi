@@ -1,67 +1,57 @@
 import { useState } from "react";
+import Page from "../layout/Page";
+import PageHeader from "../layout/PageHeader";
 import ChallengeList from "../components/ChallengeList.jsx";
 import ChallengeCreatorModal from "../components/ChallengeCreatorModal.jsx";
 import ChallengeDetail from "../components/ChallengeDetail.jsx";
 
-export default function ChallengesPage({ challenges, onAdd, onUpdate, txs }) {
+export default function ChallengesPage({ challenges = [], onAdd, onUpdate, txs }) {
   const [tab, setTab] = useState("active");
   const [creatorOpen, setCreatorOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
   const [detail, setDetail] = useState(null);
 
   const actives = challenges.filter((c) => c.status === "active");
   const completed = challenges.filter((c) => c.status !== "active");
 
+  const openCreate = () => { setEditing(null); setCreatorOpen(true); };
+  const openEdit = (challenge) => { setEditing(challenge); setCreatorOpen(true); };
+  const save = (challenge) => {
+    if (editing) onUpdate(editing.id, challenge);
+    else onAdd(challenge);
+  };
+
   return (
-    <main className="max-w-3xl mx-auto p-4 space-y-4">
-      <h1 className="text-lg font-semibold">Challenges</h1>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          className={`px-3 py-1 rounded ${tab === "active" ? "bg-brand-var text-brand-foreground" : "bg-surface-2"}`}
-          onClick={() => setTab("active")}
-        >
-          Active
-        </button>
-        <button
-          type="button"
-          className={`px-3 py-1 rounded ${tab === "completed" ? "bg-brand-var text-brand-foreground" : "bg-surface-2"}`}
-          onClick={() => setTab("completed")}
-        >
-          Completed
-        </button>
-        <button
-          type="button"
-          className="ml-auto btn"
-          onClick={() => setCreatorOpen(true)}
-        >
-          +
-        </button>
+    <Page>
+      <PageHeader title="Tantangan" description="Bangun kebiasaan keuangan yang lebih baik.">
+        <button type="button" className="btn btn-primary" onClick={openCreate}>Buat Tantangan</button>
+      </PageHeader>
+      <div className="space-y-4">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Status tantangan">
+          {[
+            { value: "active", label: "Aktif", count: actives.length },
+            { value: "completed", label: "Selesai / berakhir", count: completed.length },
+          ].map((item) => (
+            <button key={item.value} type="button" aria-pressed={tab === item.value}
+              className={`btn ${tab === item.value ? "btn-primary" : "btn-secondary"}`}
+              onClick={() => setTab(item.value)}>
+              {item.label} ({item.count})
+            </button>
+          ))}
+        </div>
+        <ChallengeList
+          challenges={tab === "active" ? actives : completed}
+          onView={setDetail}
+          onEdit={openEdit}
+          onEnd={(challenge) => {
+            if (window.confirm(`Akhiri tantangan "${challenge.title}"?`)) {
+              onUpdate(challenge.id, { status: "failed", completed: false });
+            }
+          }}
+        />
+        <ChallengeCreatorModal open={creatorOpen} initial={editing} onClose={() => setCreatorOpen(false)} onSave={save} />
+        <ChallengeDetail challenge={detail} txs={txs} onClose={() => setDetail(null)} />
       </div>
-      {tab === "active" ? (
-        <ChallengeList
-          challenges={actives}
-          onView={(c) => setDetail(c)}
-          onEdit={(c) => setDetail(c)}
-          onEnd={(c) => onUpdate(c.id, { status: "failed" })}
-        />
-      ) : (
-        <ChallengeList
-          challenges={completed}
-          onView={(c) => setDetail(c)}
-          onEdit={() => {}}
-          onEnd={() => {}}
-        />
-      )}
-      <ChallengeCreatorModal
-        open={creatorOpen}
-        onClose={() => setCreatorOpen(false)}
-        onSave={onAdd}
-      />
-      <ChallengeDetail
-        challenge={detail}
-        txs={txs}
-        onClose={() => setDetail(null)}
-      />
-    </main>
+    </Page>
   );
 }

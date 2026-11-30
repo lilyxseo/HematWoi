@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import * as apiOnline from "../lib/api.online";
 import * as apiLocal from "../lib/api.local";
 
@@ -6,7 +6,7 @@ import { isSupabaseConfigured } from "../lib/supabase";
 
 const STORAGE_KEY = "hw:connectionMode";
 
-const ModeContext = createContext(null);
+import { ModeContext } from "../context/ModeContext";
 
 export function ModeProvider({ children }) {
   const [mode, setStoredMode] = useState(() => {
@@ -33,17 +33,18 @@ export function ModeProvider({ children }) {
     }
   }, [mode]);
 
-  const setMode = (next) => setStoredMode((previous) => {
+  const setMode = useCallback((next) => setStoredMode((previous) => {
     if (!isSupabaseConfigured) return "local";
     const value = typeof next === "function" ? next(previous) : next;
     return value === "local" ? "local" : "online";
-  });
-  const toggle = () => setMode((m) => (m === "online" ? "local" : "online"));
+  }), []);
+  const toggle = useCallback(() => setMode((m) => (m === "online" ? "local" : "online")), [setMode]);
 
   const api = mode === "online" ? apiOnline : apiLocal;
+  const value = useMemo(() => ({ mode, setMode, toggle, api }), [mode, setMode, toggle, api]);
 
   return (
-    <ModeContext.Provider value={{ mode, setMode, toggle, api }}>
+    <ModeContext.Provider value={value}>
       {children}
     </ModeContext.Provider>
   );
@@ -54,3 +55,5 @@ export function useMode() {
   if (!ctx) throw new Error("useMode must be used within ModeProvider");
   return ctx;
 }
+
+export { useOptionalMode } from "../context/ModeContext";

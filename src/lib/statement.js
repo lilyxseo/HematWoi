@@ -1,18 +1,25 @@
 export function parseCSV(text) {
-  const lines = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  if (!lines.length) return { headers: [], rows: [] };
-  const headers = lines[0].split(",").map((h) => h.trim());
-  const rows = lines.slice(1).map((line) => {
-    const cols = line.split(",");
-    const obj = {};
-    headers.forEach((h, i) => {
-      obj[h] = cols[i]?.trim() ?? "";
-    });
-    return obj;
-  });
+  const records = [];
+  let row = [], field = "", quoted = false;
+  const source = String(text || "").replace(/^\uFEFF/, "");
+  const firstLine = source.split(/\r?\n/, 1)[0] || "";
+  const separator = firstLine.includes(";") && !firstLine.includes(",") ? ";" : ",";
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i];
+    if (c === '"') {
+      if (quoted && source[i + 1] === '"') { field += '"'; i++; }
+      else quoted = !quoted;
+    } else if (!quoted && c === separator) { row.push(field.trim()); field = ""; }
+    else if (!quoted && (c === "\n" || c === "\r")) {
+      if (c === "\r" && source[i + 1] === "\n") i++;
+      row.push(field.trim()); if (row.some(Boolean)) records.push(row); row = []; field = "";
+    } else field += c;
+  }
+  if (quoted) throw new Error("CSV memiliki tanda kutip yang belum ditutup.");
+  row.push(field.trim()); if (row.some(Boolean)) records.push(row);
+  const headers = records.shift() || [];
+  if (headers.some(h => !h) || new Set(headers).size !== headers.length) throw new Error("Nama kolom CSV kosong atau duplikat.");
+  const rows = records.map(cols => Object.fromEntries(headers.map((h, i) => [h, cols[i] ?? ""])));
   return { headers, rows };
 }
 
@@ -39,15 +46,20 @@ export function parseOFX(text) {
 
 export function normalizeRows(rows, mapping) {
   return rows.map((r) => {
-    let date = r[mapping.date] || "";
+    let date = String(r[mapping.date] || "").trim();
     if (/^\d{8}$/.test(date)) {
       date = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
     } else {
       const d = new Date(date);
       if (!isNaN(d)) date = d.toISOString().slice(0, 10);
     }
-    const amount = parseFloat(r[mapping.amount] || "0");
-    const note = r[mapping.note] || "";
+    const rawAmount = String(r[mapping.amount] ?? "").trim();
+    const amount = rawAmount === "" ? NaN : Number(rawAmount);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      const check = new Date(date + "T00:00:00Z");
+      if (Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== date) date = "";
+    } else date = "";
+    const note = String(r[mapping.note] || "");
     return { date, amount, note };
   });
 }

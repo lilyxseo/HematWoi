@@ -30,7 +30,7 @@ export default function AuthGuard({ children }) {
   }, []);
 
   if (!ready) {
-    return null;
+    return <div role="status" className="grid min-h-[100dvh] place-items-center text-sm text-muted">Memuat sesi…</div>;
   }
 
   return children ? children : <Outlet />;

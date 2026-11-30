@@ -51,6 +51,7 @@ export default function RecentTransactions({ txs = [] }) {
       .filter((t) => {
         const d = new Date(t.date);
         const diff = (now - d) / (1000 * 60 * 60 * 24);
+        if (!Number.isFinite(diff) || diff < 0) return false;
         if (period === "day") return diff < 1;
         if (period === "week") return diff < 7;
         return diff < 30;
@@ -134,7 +135,7 @@ export default function RecentTransactions({ txs = [] }) {
               return (
                 <li key={row.id || `${row.note}-${row.date}-${row.amount}`}>
                   <div className="group flex items-start justify-between gap-4 rounded-2xl border border-transparent bg-surface-alt/40 p-4 transition hover:border-border hover:bg-surface-alt/70">
-                    <div className="flex items-start gap-3">
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
                       <div
                         className={clsx(
                           "mt-1 flex h-9 w-9 items-center justify-center rounded-xl",
@@ -144,15 +145,15 @@ export default function RecentTransactions({ txs = [] }) {
                       >
                         <TypeIcon className="h-4 w-4" />
                       </div>
-                      <div className="space-y-1">
-                        <p className="text-sm font-semibold text-text dark:text-slate-100">
-                          {row.note || row.category || "Transaksi"}
+                      <div className="min-w-0 space-y-1">
+                        <p className="break-words text-sm font-semibold text-text">
+                          {row.title || row.note || row.notes || row.category || "Transaksi"}
                         </p>
                         <p className="text-xs text-muted">{row.category || "Lainnya"}</p>
                         <p className="text-xs text-muted/80">{formatDate(row.date)}</p>
                       </div>
                     </div>
-                    <div className="text-right">
+                    <div className="max-w-[45%] shrink-0 text-right break-words">
                       <p className={clsx("text-sm font-semibold hw-money", meta.amountClass)}>
                         {formatMoney(amount, "IDR")}
                       </p>

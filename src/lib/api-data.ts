@@ -936,9 +936,6 @@ export async function insertTransactionsChunked(
       processed += chunk.length;
       options.onProgress?.({ processed, total, inserted, failed });
     }
-    if (failed > 0) {
-      throw new Error(`Sebagian data gagal diimpor (${failed} baris)`);
-    }
     return { inserted, failed };
   } catch (error) {
     logDevError('insertTransactionsChunked', error);

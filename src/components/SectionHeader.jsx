@@ -9,7 +9,7 @@ export default function SectionHeader({ title, description, children }) {
           <p className="mt-1 text-sm text-muted/90">{description}</p>
         )}
       </div>
-      {children && <div className="flex-shrink-0">{children}</div>}
+      {children && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{children}</div>}
     </header>
   );
 }

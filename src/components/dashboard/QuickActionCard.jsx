@@ -3,10 +3,10 @@ import { Link } from "react-router-dom";
 import clsx from "clsx";
 
 const baseClasses =
-  "group relative flex min-h-[92px] items-center gap-4 rounded-xl border border-white/10 bg-white/5 p-4 text-left transition-colors duration-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent sm:p-5";
+  "group relative flex min-h-[92px] items-center gap-4 rounded-xl border border-border bg-surface-alt/60 p-4 text-left transition-colors duration-200 hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent sm:p-5";
 
 const circleClasses =
-  "flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand ring-1 ring-inset ring-white/20";
+  "flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand ring-1 ring-inset ring-border";
 
 const QuickActionCard = forwardRef(
   (
@@ -18,7 +18,7 @@ const QuickActionCard = forwardRef(
     return (
       <Component
         ref={ref}
-        to={to}
+        {...(to ? { to } : { type: 'button' })}
         onClick={onClick}
         aria-label={ariaLabel || title}
         className={clsx(baseClasses, className)}
@@ -39,7 +39,7 @@ const QuickActionCard = forwardRef(
           {children}
         </div>
         <span
-          className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/10 transition group-hover:ring-white/20"
+          className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-border/70 transition group-hover:ring-border"
           aria-hidden="true"
         />
       </Component>

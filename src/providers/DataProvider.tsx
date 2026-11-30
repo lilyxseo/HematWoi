@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { CloudRepo } from '../repo/CloudRepo';
 import { LocalRepo } from '../repo/LocalRepo';
 import { IRepo } from '../interfaces/IRepo';
+import { useOptionalMode } from '../context/ModeContext';
 
 const STORAGE_KEY = 'hw:connectionMode';
 
@@ -17,7 +18,8 @@ interface Ctx {
 const DataContext = createContext<Ctx | undefined>(undefined);
 
 export function DataProvider({ children, initialMode }: { children: ReactNode; initialMode?: DataMode; }) {
-  const [mode, setMode] = useState<DataMode>(() => {
+  const sharedMode = useOptionalMode();
+  const [standaloneMode, setStandaloneMode] = useState<DataMode>(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem('hw:mode');
       if (stored === 'cloud') return 'online';
@@ -29,12 +31,18 @@ export function DataProvider({ children, initialMode }: { children: ReactNode; i
     }
   });
 
+  const mode: DataMode = sharedMode?.mode ?? standaloneMode;
+  const setMode = sharedMode?.setMode ?? setStandaloneMode;
+
   const repo = useMemo<IRepo>(() => (mode === 'online' ? new CloudRepo(supabase) : new LocalRepo()), [mode]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, mode);
-    localStorage.setItem('hw:mode', mode);
-  }, [mode]);
+    if (sharedMode) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, mode);
+      localStorage.setItem('hw:mode', mode);
+    } catch { /* private browsing */ }
+  }, [mode, sharedMode]);
 
   return <DataContext.Provider value={{ mode, setMode, repo }}>{children}</DataContext.Provider>;
 }

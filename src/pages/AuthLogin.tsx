@@ -183,13 +183,10 @@ export default function AuthLogin() {
     }
   }, [googleLoading]);
 
-  const handleAppleLogin = useCallback(() => {
-    setStatus({ type: 'info', message: 'Login dengan Apple belum tersedia.' });
-  }, []);
 
   return (
     <ErrorBoundary>
-      <main className="min-h-screen w-full bg-surface text-text">
+      <main className="min-h-[100dvh] w-full bg-surface text-text">
         <div className="grid min-h-screen grid-cols-1 gap-y-10 lg:grid-cols-[0.56fr_0.44fr]">
           <aside className="hidden flex-col justify-center px-6 pb-16 pt-0 sm:px-12 sm:pb-20 lg:order-1 lg:flex lg:px-16 lg:py-12">
             <div className="flex w-full grow items-center justify-center">
@@ -200,9 +197,10 @@ export default function AuthLogin() {
             </div>
           </aside>
 
-          <section className="flex flex-col justify-center px-6 py-12 sm:px-12 lg:order-2 lg:px-16">
+          <section className="flex flex-col justify-center min-w-0 px-4 py-8 sm:px-8 lg:order-2 xl:px-12">
             <div className="mx-auto flex w-full max-w-md flex-col gap-10">
               <header className="space-y-3">
+                <h1 className="text-2xl font-bold">Masuk ke HematWoi</h1>
                 <div className="flex items-center gap-3">
                   <Logo className="h-10 w-10" />
                   <div className="space-y-1">
@@ -213,7 +211,7 @@ export default function AuthLogin() {
               </header>
 
               <div className="space-y-8">
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-1">
                   <button
                     type="button"
                     onClick={handleGoogleLogin}
@@ -225,24 +223,14 @@ export default function AuthLogin() {
                     ) : (
                       <IconBrandGoogle className="h-5 w-5" aria-hidden="true" />
                     )}
-                    <span>{googleLoading ? 'Menghubungkan…' : 'Sign in with Google'}</span>
+                    <span>{googleLoading ? 'Menghubungkan…' : 'Masuk dengan Google'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleAppleLogin}
-                    disabled
-                    aria-disabled="true"
-                    title="Login dengan Apple belum tersedia"
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-border-subtle bg-surface px-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <IconBrandApple className="h-5 w-5" aria-hidden="true" />
-                    <span>Sign in with Apple</span>
-                  </button>
+                  
                 </div>
 
                 <div className="flex items-center gap-4">
                   <div className="h-px flex-1 bg-border-subtle" aria-hidden="true" />
-                  <span className="text-xs font-semibold uppercase tracking-[0.3em] text-muted">OR</span>
+                  <span className="text-xs font-semibold uppercase tracking-[0.3em] text-muted">atau</span>
                   <div className="h-px flex-1 bg-border-subtle" aria-hidden="true" />
                 </div>
 
@@ -334,13 +322,13 @@ export default function AuthLogin() {
                         onChange={handleRememberChange}
                         className="h-4 w-4 rounded border-border-subtle text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
                       />
-                      <span>Remember me</span>
+                      <span>Ingat email atau username</span>
                     </label>
                     <Link
                       to="/forgot-password"
                       className="text-sm font-semibold text-primary transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
                     >
-                      Forgot Password?
+                      Lupa kata sandi?
                     </Link>
                   </div>
 
@@ -352,7 +340,7 @@ export default function AuthLogin() {
                     {loading ? (
                       <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
                     ) : null}
-                    <span>{loading ? 'Memproses…' : 'Login'}</span>
+                    <span>{loading ? 'Memproses…' : 'Masuk'}</span>
                   </button>
                 </form>
                 <p className="text-sm text-muted">

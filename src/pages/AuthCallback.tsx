@@ -53,17 +53,6 @@ export default function AuthCallback() {
       }
     };
 
-    // TEMP DEBUG — taruh di useEffect yang sama
-const p = new URLSearchParams(location.search);
-const idToken = p.get('id_token');
-if (idToken) {
-  const [, payload] = idToken.split('.');
-  const json = JSON.parse(atob(payload.replace(/-/g,'+').replace(/_/g,'/')));
-  console.log('[DEBUG] payload:', json);
-  alert(`aud=${json.aud}\nazp=${json.azp}\nemail=${json.email}\niss=${json.iss}\nexp=${json.exp}`);
-}
-
-
     const handleSuccess = (userId: string | null) => {
       markOnlineMode();
       void syncSession(userId);
@@ -179,7 +168,7 @@ if (idToken) {
 
   return (
     <ErrorBoundary>
-      <main className="flex min-h-screen items-center justify-center bg-surface-alt px-6 py-16 text-text">
+      <main className="flex min-h-[100dvh] items-center justify-center bg-surface-alt px-6 py-16 text-text">
         <div className="w-full max-w-md space-y-4 rounded-3xl border border-border-subtle bg-surface p-8 text-center shadow-sm">
           {status === 'processing' ? (
             <>

@@ -23,7 +23,7 @@ export default function BottomNav() {
           <NavLink
             key={to}
             to={to}
-            end={end}
+            end={end ?? false}
             onMouseEnter={primary ? prefetchAddForm : undefined}
             onFocus={primary ? prefetchAddForm : undefined}
             onTouchStart={primary ? prefetchAddForm : undefined}

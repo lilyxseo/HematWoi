@@ -228,16 +228,6 @@ export default function TransactionAdd({ onAdd }) {
     }
   }, [accountId, toAccountId, type]);
 
-  useEffect(() => {
-    const handleKey = (event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        navigate('/transactions');
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [navigate]);
 
   const categoriesByType = useMemo(() => {
     const grouped = { income: [], expense: [] };
@@ -625,6 +615,7 @@ export default function TransactionAdd({ onAdd }) {
         <button
           type="button"
           onClick={() => navigate('/transactions')}
+          disabled={saving}
           className="h-11 rounded-2xl border border-border-subtle px-4 text-sm font-medium text-text transition hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           Batal
@@ -632,6 +623,7 @@ export default function TransactionAdd({ onAdd }) {
         <button
           type="button"
           onClick={handleReset}
+          disabled={saving}
           className="h-11 rounded-2xl border border-border-subtle px-4 text-sm font-medium text-text transition hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           Reset
@@ -648,8 +640,8 @@ export default function TransactionAdd({ onAdd }) {
       </PageHeader>
 
       <Section first>
-        <form id="add-transaction-form" onSubmit={handleSubmit} className="grid gap-6 md:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="space-y-6">
+        <form id="add-transaction-form" onSubmit={handleSubmit} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]">
+          <div className="min-w-0 space-y-6">
             <Card className="rounded-2xl border bg-gradient-to-b from-white/80 to-white/50 p-5 shadow-sm backdrop-blur dark:from-zinc-900/60 dark:to-zinc-900/30 md:p-6">
               <CardBody className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
@@ -685,7 +677,7 @@ export default function TransactionAdd({ onAdd }) {
                     </div>
                   </div>
                 </div>
-                <div className="min-w-[200px]">
+                <div className="min-w-0 w-full sm:w-auto sm:min-w-[200px]">
                   <span className="text-xs font-semibold uppercase tracking-wide text-muted">Tanggal</span>
                   <Popover className="relative mt-2">
                     {({ close }) => (

@@ -239,8 +239,8 @@ export default function RegisterPage() {
 
   return (
     <ErrorBoundary>
-      <main className="min-h-screen w-full bg-surface text-text">
-        <div className="grid min-h-screen grid-cols-1 gap-y-10 lg:grid-cols-[0.56fr_0.44fr]">
+      <main className="min-h-[100dvh] w-full bg-surface text-text">
+        <div className="grid min-h-[100dvh] grid-cols-1 gap-y-10 lg:grid-cols-[0.56fr_0.44fr]">
           <aside className="hidden flex-col justify-center px-6 pb-16 pt-0 sm:px-12 sm:pb-20 lg:order-1 lg:flex lg:px-16 lg:py-12">
             <div className="flex w-full grow items-center justify-center">
               <div
@@ -250,9 +250,10 @@ export default function RegisterPage() {
             </div>
           </aside>
 
-          <section className="flex flex-col justify-center px-6 py-12 sm:px-12 lg:order-2 lg:px-16">
+          <section className="flex flex-col justify-center min-w-0 px-4 py-8 sm:px-8 lg:order-2 xl:px-12">
             <div className="mx-auto flex w-full max-w-md flex-col gap-10">
               <header className="space-y-3">
+                <h1 className="text-2xl font-bold">Buat akun HematWoi</h1>
                 <div className="flex items-center gap-3">
                   <Logo className="h-10 w-10" />
                   <div className="space-y-1">

@@ -469,3 +469,24 @@
     opacity: 0.6;
   }
 }
+
+/* Responsive controls and accessible focus without changing intentional table scroll. */
+@layer base {
+  :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  :is(input, textarea)[aria-invalid='true'], select[aria-invalid='true'] {
+    border-color: hsl(var(--color-danger));
+  }
+  button:focus-visible, a:focus-visible { outline-offset: 3px; }
+  @media (max-width: 639px) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+    select, textarea { font-size: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
+}
+
+@layer components {
+  [data-density='compact'] .card:not([role='dialog']) { padding: 0.875rem; }
+  [data-density='compact'] { --section-y: clamp(10px, 2vw, 18px); --page-y: clamp(12px, 3vw, 22px); }
+}

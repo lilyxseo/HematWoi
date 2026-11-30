@@ -31,7 +31,7 @@ export default function PeriodToolbar({
         className
       )}
     >
-      <div className="inline-flex w-full items-center justify-center rounded-full border border-white/10 bg-white/5 p-1 text-sm font-medium text-white/70 md:w-auto">
+      <div className="inline-flex w-full items-center justify-center rounded-full border border-border bg-surface-alt/60 p-1 text-sm font-medium text-muted md:w-auto">
         <button
           type="button"
           onClick={() => onModeChange("single")}
@@ -39,7 +39,7 @@ export default function PeriodToolbar({
             "flex-1 rounded-full px-3 py-2 text-sm font-medium transition md:flex-none",
             mode === "single"
               ? "border border-primary/30 bg-gradient-to-r from-primary/25 to-primary/10 text-white shadow-sm"
-              : "text-white/70 hover:bg-white/5 hover:text-white"
+              : "text-muted hover:bg-surface-alt/60 hover:text-text"
           )}
         >
           Per Bulan
@@ -51,7 +51,7 @@ export default function PeriodToolbar({
             "flex-1 rounded-full px-3 py-2 text-sm font-medium transition md:flex-none",
             mode === "range"
               ? "border border-primary/30 bg-gradient-to-r from-primary/25 to-primary/10 text-white shadow-sm"
-              : "text-white/70 hover:bg-white/5 hover:text-white"
+              : "text-muted hover:bg-surface-alt/60 hover:text-text"
           )}
         >
           Rentang Bulan
@@ -63,7 +63,7 @@ export default function PeriodToolbar({
           <MonthPicker label="Bulan" value={singleMonth} onChange={onSingleMonthChange} />
         </div>
       ) : (
-        <div className="grid w-full gap-2 md:w-[420px] md:grid-cols-2">
+        <div className="grid w-full gap-2 md:max-w-[420px] md:grid-cols-2">
           <MonthPicker label="Mulai" value={rangeStart} onChange={onRangeStartChange} />
           <MonthPicker label="Sampai" value={rangeEnd} onChange={onRangeEndChange} />
         </div>

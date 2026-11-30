@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 interface Option {
   value: string;
   label: string;
@@ -12,11 +14,13 @@ interface Props {
 }
 
 export default function Select({ label, value, options, onChange, tooltip }: Props) {
+  const id = useId();
   return (
-    <label className="block text-sm" title={tooltip}>
-      <span className="mb-1 block">{label}</span>
+    <div className="block text-sm" title={tooltip}>
+      <label htmlFor={id} className="mb-1 block">{label}</label>
       <select
-        className="input"
+        id={id}
+        className="input w-full min-w-0"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
@@ -26,6 +30,6 @@ export default function Select({ label, value, options, onChange, tooltip }: Pro
           </option>
         ))}
       </select>
-    </label>
+    </div>
   );
 }

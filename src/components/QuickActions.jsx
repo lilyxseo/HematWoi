@@ -10,29 +10,29 @@ export default function QuickActions() {
       to: "/transaction/add",
       label: "Tambah Transaksi",
       icon: PlusCircle,
-      shortcut: "Ctrl/Cmd + T",
+      shortcut: "Catat pemasukan, pengeluaran, atau transfer",
       onMouseEnter: prefetchAddForm,
       onTouchStart: prefetchAddForm,
       onClick: prefetchAddForm,
     },
     {
       to: "/budgets",
-      label: "Tambah Budget",
+      label: "Kelola Anggaran",
       icon: Wallet,
-      shortcut: "Ctrl/Cmd + B",
+      shortcut: "Atur batas pengeluaran",
     },
     {
       to: "/subscriptions",
-      label: "Tambah Subscription",
+      label: "Kelola Langganan",
       icon: CreditCard,
-      shortcut: "Ctrl/Cmd + S",
+      shortcut: "Pantau tagihan rutin",
     },
   ];
 
   return (
     <Card className="h-full">
       <CardHeader
-        title="Quick Actions"
+        title="Aksi Cepat"
         subtext="Akses cepat ke aksi favoritmu"
       />
       <div className="grid grid-cols-1 gap-4">

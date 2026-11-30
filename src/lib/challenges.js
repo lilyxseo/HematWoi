@@ -61,6 +61,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 export function evaluateChallenge(challenge, txs, today = new Date()) {
   if (!challenge) return { status: "active", progress: 0 };
+  txs = (Array.isArray(txs) ? txs : []).filter(t => !t.deleted_at && !t.deletedAt && new Date(t.date) <= today);
   const start = new Date(challenge.startDate);
   const end = new Date(challenge.endDate);
   const now = today > end ? end : today;
@@ -72,6 +73,7 @@ export function evaluateChallenge(challenge, txs, today = new Date()) {
     const violated = txs.some(
       (t) =>
         t.category === challenge.rules?.category &&
+        t.type === "expense" &&
         new Date(t.date) >= start &&
         new Date(t.date) <= end
     );
@@ -97,7 +99,7 @@ export function evaluateChallenge(challenge, txs, today = new Date()) {
             new Date(t.date) >= periodStart &&
             new Date(t.date) < periodEnd
         )
-        .reduce((sum, t) => sum + t.amount, 0);
+        .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
       if (total <= limit) passed += interval;
       else {
         failed = true;
@@ -117,7 +119,7 @@ export function evaluateChallenge(challenge, txs, today = new Date()) {
           new Date(t.date) >= start &&
           new Date(t.date) <= end
       )
-      .reduce((sum, t) => sum + t.amount, 0);
+      .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
     progress = target ? Math.min(total / target, 1) : 0;
     if (progress >= 1) status = "completed";
     else if (today > end) status = "failed";

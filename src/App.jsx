@@ -71,6 +71,8 @@ import { loadSubscriptions, findUpcoming } from "./lib/subscriptions";
 import { allocateIncome } from "./lib/goals";
 import { ModeProvider, useMode } from "./hooks/useMode";
 import AuthCallback from "./pages/AuthCallback";
+import PasswordRecovery from "./pages/PasswordRecovery";
+import NativeGoogleLogin from "./pages/NativeGoogleLogin";
 import MobileGoogleCallback from "./routes/MobileGoogleCallback";
 import { App as CapacitorApp } from "@capacitor/app";
 import {
@@ -303,11 +305,11 @@ function ProtectedAppContainer({
         ) : null
       }
       topbar={
-        <AppTopbar />
+        <AppTopbar focusedForm={hideNav} />
       }
     >
       <div className={hideNav ? "flex min-h-full flex-col" : "flex min-h-full flex-col pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0"}>
-        <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
+        <div className="mx-auto w-full min-w-0 max-w-[1440px] px-2 py-4 sm:px-4 sm:py-6 xl:px-6 xl:py-8">
           <Outlet />
         </div>
       </div>
@@ -347,13 +349,28 @@ function AppShell({ prefs, setPrefs }) {
   const [brand, setBrand] = useState(storedBrand);
   useEffect(() => {
     const syncThemeFromSettings = (event) => {
-      const next = event.detail?.mode;
+      const next = typeof event.detail === "string" ? event.detail : event.detail?.mode;
       if (next === "dark" || next === "light" || next === "system") setTheme(next);
     };
     window.addEventListener("hw:theme-mode", syncThemeFromSettings);
-    return () => window.removeEventListener("hw:theme-mode", syncThemeFromSettings);
+    window.addEventListener("hematwoi:theme-mode-updated", syncThemeFromSettings);
+    return () => {
+      window.removeEventListener("hw:theme-mode", syncThemeFromSettings);
+      window.removeEventListener("hematwoi:theme-mode-updated", syncThemeFromSettings);
+    };
   }, []);
 
+  useEffect(() => {
+    const applyDisplayPrefs = () => {
+      try {
+        const prefs = JSON.parse(localStorage.getItem("hw:prefs") || "{}");
+        document.documentElement.dataset.density = prefs.density === "compact" ? "compact" : "comfortable";
+      } catch { /* use default density */ }
+    };
+    applyDisplayPrefs();
+    window.addEventListener("hw:display-preferences", applyDisplayPrefs);
+    return () => window.removeEventListener("hw:display-preferences", applyDisplayPrefs);
+  }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState(null);
   const [sessionChecked, setSessionChecked] = useState(false);
@@ -1208,8 +1225,8 @@ function AppShell({ prefs, setPrefs }) {
           to_account: saved.to_account ?? toAccountLabel,
         });
       } catch (e) {
-        alert("Gagal menambah transaksi: " + e.message);
-        return;
+        addToast("Gagal menambah transaksi: " + (e?.message || "Silakan coba lagi."), "error");
+        return false;
       }
     } else {
       pushRecord({
@@ -1230,6 +1247,7 @@ function AppShell({ prefs, setPrefs }) {
     }
 
     if (prefs.walletSound) playChaChing();
+    return true;
   };
 
   const updateTx = async (id, patch) => {
@@ -1395,6 +1413,9 @@ function AppShell({ prefs, setPrefs }) {
             <Route path="/auth" element={<AuthLogin />} />
             <Route path="/login" element={<AuthLogin />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<PasswordRecovery />} />
+            <Route path="/auth/update-password" element={<PasswordRecovery update />} />
+            <Route path="/native-google-login" element={<NativeGoogleLogin />} />
             <Route path="/auth/callback" element={<AuthCallback />} />
             <Route path="/auth/mobile/google" element={<MobileGoogleCallback />} />
             <Route element={<AuthGuard />}>

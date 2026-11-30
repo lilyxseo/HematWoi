@@ -1,3 +1,4 @@
+import Modal from "./Modal.jsx";
 import { evaluateChallenge } from "../lib/challenges.js";
 
 export default function ChallengeDetail({ challenge, txs = [], onClose }) {
@@ -10,16 +11,13 @@ export default function ChallengeDetail({ challenge, txs = [], onClose }) {
       t.category === challenge.rules?.category
     );
   });
-  const { status, progress } = evaluateChallenge(challenge, txs);
-  const percent = Math.round(progress * 100);
+  const { status, progress } = challenge.status !== "active" ? challenge : evaluateChallenge(challenge, txs);
+  const percent = Math.max(0, Math.min(100, Math.round((progress || 0) * 100)));
 
   return (
-    <div className="p-4 space-y-4">
-      <button type="button" className="underline text-sm" onClick={onClose}>
-        Close
-      </button>
-      <h2 className="text-lg font-semibold">{challenge.title}</h2>
-      <p className="text-sm">Status: {status}</p>
+    <Modal open={Boolean(challenge)} onClose={onClose} title={challenge.title}>
+      <div className="space-y-4">
+      <p className="text-sm">Status: {{ active: "Aktif", completed: "Selesai", failed: "Berakhir" }[status] || status}</p>
       <div className="w-full bg-surface-2 rounded h-2">
         <div className="bg-success h-2 rounded" style={{ width: `${percent}%` }} />
       </div>
@@ -43,6 +41,7 @@ export default function ChallengeDetail({ challenge, txs = [], onClose }) {
       {status === "failed" && (
         <p className="text-sm">Mascot: Yah, coba lagi besok.</p>
       )}
-    </div>
+      </div>
+    </Modal>
   );
 }
