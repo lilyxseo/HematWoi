@@ -71,6 +71,8 @@ import { loadSubscriptions, findUpcoming } from "./lib/subscriptions";
 import { allocateIncome } from "./lib/goals";
 import { ModeProvider, useMode } from "./hooks/useMode";
 import AuthCallback from "./pages/AuthCallback";
+import PasswordRecovery from "./pages/PasswordRecovery";
+import NativeGoogleLogin from "./pages/NativeGoogleLogin";
 import MobileGoogleCallback from "./routes/MobileGoogleCallback";
 import { App as CapacitorApp } from "@capacitor/app";
 import {
@@ -358,6 +360,17 @@ function AppShell({ prefs, setPrefs }) {
     };
   }, []);
 
+  useEffect(() => {
+    const applyDisplayPrefs = () => {
+      try {
+        const prefs = JSON.parse(localStorage.getItem("hw:prefs") || "{}");
+        document.documentElement.dataset.density = prefs.density === "compact" ? "compact" : "comfortable";
+      } catch { /* use default density */ }
+    };
+    applyDisplayPrefs();
+    window.addEventListener("hw:display-preferences", applyDisplayPrefs);
+    return () => window.removeEventListener("hw:display-preferences", applyDisplayPrefs);
+  }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState(null);
   const [sessionChecked, setSessionChecked] = useState(false);
@@ -1400,6 +1413,9 @@ function AppShell({ prefs, setPrefs }) {
             <Route path="/auth" element={<AuthLogin />} />
             <Route path="/login" element={<AuthLogin />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<PasswordRecovery />} />
+            <Route path="/auth/update-password" element={<PasswordRecovery update />} />
+            <Route path="/native-google-login" element={<NativeGoogleLogin />} />
             <Route path="/auth/callback" element={<AuthCallback />} />
             <Route path="/auth/mobile/google" element={<MobileGoogleCallback />} />
             <Route element={<AuthGuard />}>

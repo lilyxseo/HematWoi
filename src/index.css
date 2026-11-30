@@ -485,3 +485,8 @@
     html { scroll-behavior: auto; }
   }
 }
+
+@layer components {
+  [data-density='compact'] .card:not([role='dialog']) { padding: 0.875rem; }
+  [data-density='compact'] { --section-y: clamp(10px, 2vw, 18px); --page-y: clamp(12px, 3vw, 22px); }
+}

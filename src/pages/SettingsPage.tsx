@@ -4,7 +4,6 @@ import PageHeader from '../layout/PageHeader';
 import SettingsGroup from '../components/settings/SettingsGroup';
 import Toggle from '../components/settings/Toggle';
 import Select from '../components/settings/Select';
-import NumberField from '../components/settings/NumberField';
 import DangerZone from '../components/settings/DangerZone';
 import { getPrefs, setPrefs, resetPrefs } from '../lib/preferences';
 import { useDataMode, useRepo } from '../context/DataContext';
@@ -69,6 +68,8 @@ export default function SettingsPage() {
 
   useEffect(() => {
     setPrefs(prefs);
+    document.documentElement.dataset.density = prefs.density === 'compact' ? 'compact' : 'comfortable';
+    window.dispatchEvent(new Event('hw:display-preferences'));
   }, [prefs]);
 
   const handleReset = () => {
@@ -82,6 +83,7 @@ export default function SettingsPage() {
   const seed = () => {
     if (repo.seedDummy && window.confirm('Isi data contoh pada penyimpanan lokal? Cadangkan data penting terlebih dahulu.')) {
       repo.seedDummy();
+      setSettingsFeedback('Data contoh disimpan di repositori lokal. Muat ulang bila perlu.');
     }
   };
 
@@ -119,7 +121,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="p-4 space-y-6">
+    <div className="mx-auto w-full max-w-5xl min-w-0 space-y-4 p-2 sm:p-4">
       <PageHeader title="Pengaturan" description="Sesuaikan tampilan, privasi, dan cara kerja aplikasi." />
       <SettingsGroup title="Tampilan">
         <Toggle
@@ -131,59 +133,16 @@ export default function SettingsPage() {
           label="Kepadatan tampilan"
           value={prefs.density}
           options={[
-            { value: 'compact', label: 'Compact' },
-            { value: 'comfortable', label: 'Comfortable' },
+            { value: 'compact', label: 'Ringkas' },
+            { value: 'comfortable', label: 'Nyaman' },
           ]}
           onChange={(v) => setLocalPrefs({ ...prefs, density: v })}
         />
-        <Select
-          label="Bahasa"
-          value={prefs.language}
-          options={[
-            { value: 'id', label: 'Indonesia' },
-            { value: 'en', label: 'English' },
-          ]}
-          onChange={(v) => setLocalPrefs({ ...prefs, language: v })}
-        />
-      </SettingsGroup>
-      <SettingsGroup title="Gamifikasi">
-        <Toggle
-          label="Level avatar"
-          checked={prefs.avatarLeveling}
-          onChange={(v) => setLocalPrefs({ ...prefs, avatarLeveling: v })}
-        />
-        <Toggle
-          label="Efek suara"
-          checked={prefs.soundFx}
-          onChange={(v) => setLocalPrefs({ ...prefs, soundFx: v })}
-        />
+        <p className="text-xs text-muted">Bahasa antarmuka saat ini: Indonesia.</p>
       </SettingsGroup>
       <SettingsGroup title="Keuangan">
-        <Select
-          label="Mata uang"
-          value={prefs.currency}
-          options={[
-            { value: 'IDR', label: 'IDR' },
-            { value: 'USD', label: 'USD' },
-          ]}
-          onChange={(v) => setLocalPrefs({ ...prefs, currency: v })}
-        />
-        <Select
-          label="Format angka"
-          value={prefs.digitFormat}
-          options={[
-            { value: 'comma', label: '1,000' },
-            { value: 'dot', label: '1.000' },
-          ]}
-          onChange={(v) => setLocalPrefs({ ...prefs, digitFormat: v })}
-        />
-        <NumberField
-          label="Hari pertama dalam minggu"
-          value={prefs.firstDay}
-          min={0}
-          max={6}
-          onChange={(v) => setLocalPrefs({ ...prefs, firstDay: v })}
-        />
+        <p className="text-sm text-text">Rupiah (IDR) · format angka Indonesia · kalender dimulai Senin.</p>
+        <p className="text-xs text-muted">Pengaturan konversi mata uang dan perubahan awal minggu belum diterapkan ke seluruh halaman. Preferensi lama tetap tersimpan; data keuangan tidak dikonversi.</p>
       </SettingsGroup>
       <SettingsGroup title="Produktivitas">
         <div className="space-y-1">
