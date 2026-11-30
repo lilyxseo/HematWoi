@@ -345,6 +345,15 @@ function AppShell({ prefs, setPrefs }) {
   };
   const [theme, setTheme] = useState(storedTheme);
   const [brand, setBrand] = useState(storedBrand);
+  useEffect(() => {
+    const syncThemeFromSettings = (event) => {
+      const next = event.detail?.mode;
+      if (next === "dark" || next === "light" || next === "system") setTheme(next);
+    };
+    window.addEventListener("hw:theme-mode", syncThemeFromSettings);
+    return () => window.removeEventListener("hw:theme-mode", syncThemeFromSettings);
+  }, []);
+
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState(null);
   const [sessionChecked, setSessionChecked] = useState(false);
