@@ -5,6 +5,10 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'supabase/functions/fonnte-webhook-v2/**'
+      - 'supabase/functions/whatsapp-daily-summary/**'
+      - 'scripts/apply-bot-migration.py'
 
 jobs:
   deploy:
