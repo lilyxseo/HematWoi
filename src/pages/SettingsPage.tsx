@@ -9,11 +9,26 @@ import DangerZone from '../components/settings/DangerZone';
 import { getPrefs, setPrefs, resetPrefs } from '../lib/preferences';
 import { useDataMode, useRepo } from '../context/DataContext';
 import { supabase } from '../lib/supabase';
+import { usePrivacyMode } from '../context/PrivacyContext';
 
 export default function SettingsPage() {
   const { mode, setMode } = useDataMode();
   const repo = useRepo();
-  const [prefs, setLocalPrefs] = useState(getPrefs());
+  const { isPrivacyMode, setPrivacyMode } = usePrivacyMode();
+  const [prefs, setLocalPrefs] = useState(() => {
+    const initial = getPrefs();
+    try {
+      const current = JSON.parse(localStorage.getItem('hwTheme') || '{}').mode;
+      if (current === 'dark' || current === 'light') return { ...initial, darkMode: current === 'dark' };
+    } catch {
+      // Use saved preferences when no explicit theme exists.
+    }
+    return initial;
+  });
+  const handleDarkModeChange = (enabled: boolean) => {
+    setLocalPrefs((prev) => ({ ...prev, darkMode: enabled }));
+    window.dispatchEvent(new CustomEvent('hw:theme-mode', { detail: { mode: enabled ? 'dark' : 'light' } }));
+  };
   const [chatgptTesting, setChatgptTesting] = useState(false);
   const [backupResult, setBackupResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [settingsFeedback, setSettingsFeedback] = useState('');
@@ -59,6 +74,8 @@ export default function SettingsPage() {
   const handleReset = () => {
     const p = resetPrefs();
     setLocalPrefs(p);
+    setPrivacyMode(false);
+    window.dispatchEvent(new CustomEvent('hw:theme-mode', { detail: { mode: 'light' } }));
     setSettingsFeedback('Pengaturan berhasil dipulihkan ke nilai awal.');
   };
 
@@ -108,7 +125,7 @@ export default function SettingsPage() {
         <Toggle
           label="Mode gelap"
           checked={prefs.darkMode}
-          onChange={(v) => setLocalPrefs({ ...prefs, darkMode: v })}
+          onChange={handleDarkModeChange}
         />
         <Select
           label="Kepadatan tampilan"
@@ -179,15 +196,14 @@ export default function SettingsPage() {
         </div>
       </SettingsGroup>
       <SettingsGroup title="Privasi">
-        <Toggle
-          label="Kunci PIN"
-          checked={prefs.pinLock}
-          onChange={(v) => setLocalPrefs({ ...prefs, pinLock: v })}
-        />
+        <p className="rounded-xl border border-border bg-surface-alt p-3 text-xs text-muted">Kunci PIN belum tersedia. Gunakan kunci layar perangkat untuk melindungi akses aplikasi.</p>
         <Toggle
           label="Sembunyikan nominal"
-          checked={prefs.incognito}
-          onChange={(v) => setLocalPrefs({ ...prefs, incognito: v })}
+          checked={isPrivacyMode}
+          onChange={(v) => {
+            setPrivacyMode(v);
+            setLocalPrefs({ ...prefs, incognito: v });
+          }}
         />
       </SettingsGroup>
       <SettingsGroup title="Mode data">
