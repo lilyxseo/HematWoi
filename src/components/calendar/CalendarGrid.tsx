@@ -48,7 +48,7 @@ export default function CalendarGrid({
 
   return (
     <div className="relative">
-      <div className="grid grid-cols-7 gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400 md:gap-2">
+      <div className="grid grid-cols-7 gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted md:gap-2">
         {(weekdayLabels ?? ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']).map((label) => (
           <div key={label} className="px-1 py-1 text-center">
             {label}
@@ -85,9 +85,9 @@ export default function CalendarGrid({
         ))}
       </div>
       {isLoading ? (
-        <div className="pointer-events-none absolute inset-0 rounded-2xl border border-slate-800/80 bg-slate-950/70 backdrop-blur-sm">
+        <div className="pointer-events-none absolute inset-0 rounded-2xl border border-border/80 bg-surface-1/80 backdrop-blur-sm">
           <div className="flex h-full w-full items-center justify-center">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-700 border-t-[var(--accent)]" aria-label="Memuat kalender" />
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-[var(--accent)]" aria-label="Memuat kalender" />
           </div>
         </div>
       ) : null}

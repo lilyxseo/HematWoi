@@ -33,6 +33,6 @@ const renderWithMode = (mode: 'online' | 'local') => {
 describe('SettingsPage data mode', () => {
   it('shows seed button in local mode', () => {
     renderWithMode('local');
-    expect(screen.getByText(/Seed Dummy Data/i)).toBeInTheDocument();
+    expect(screen.getByText(/Isi Data Contoh/i)).toBeInTheDocument();
   });
 });

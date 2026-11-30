@@ -11,7 +11,7 @@ export default function Page({
   paddingClassName = "px-4",
 }) {
   return (
-    <main
+    <div
       className={clsx(
         "mx-auto w-full min-w-0",
         maxWidthClassName,
@@ -21,6 +21,6 @@ export default function Page({
       style={{ paddingTop: "var(--page-y)", paddingBottom: "var(--page-y)" }}
     >
       {children}
-    </main>
+    </div>
   );
 }

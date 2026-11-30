@@ -11,6 +11,7 @@ import {
 import AppSidebar from "./layout/AppSidebar";
 import MainLayout from "./layout/MainLayout";
 import AppTopbar from "./layout/AppTopbar";
+import BottomNav from "./components/BottomNav";
 import SettingsPanel from "./components/SettingsPanel";
 import BootGate from "./components/BootGate";
 
@@ -252,7 +253,7 @@ function ProtectedAppContainer({
 }) {
   const location = useLocation();
   const prefersReducedMotion = usePrefersReducedMotion();
-  const hideNav = location.pathname.startsWith("/add");
+  const hideNav = ["/transaction/add", "/transactions/new", "/add"].includes(location.pathname);
   const previousPathnameRef = useRef(location.pathname);
 
   useEffect(() => {
@@ -305,11 +306,12 @@ function ProtectedAppContainer({
         <AppTopbar />
       }
     >
-      <div className="flex min-h-full flex-col">
+      <div className={hideNav ? "flex min-h-full flex-col" : "flex min-h-full flex-col pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0"}>
         <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
           <Outlet />
         </div>
       </div>
+      {!hideNav && <BottomNav />}
     </MainLayout>
   );
 }
@@ -343,6 +345,15 @@ function AppShell({ prefs, setPrefs }) {
   };
   const [theme, setTheme] = useState(storedTheme);
   const [brand, setBrand] = useState(storedBrand);
+  useEffect(() => {
+    const syncThemeFromSettings = (event) => {
+      const next = event.detail?.mode;
+      if (next === "dark" || next === "light" || next === "system") setTheme(next);
+    };
+    window.addEventListener("hw:theme-mode", syncThemeFromSettings);
+    return () => window.removeEventListener("hw:theme-mode", syncThemeFromSettings);
+  }, []);
+
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState(null);
   const [sessionChecked, setSessionChecked] = useState(false);

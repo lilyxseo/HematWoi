@@ -156,13 +156,13 @@ export default function DayDetailModal({
               leaveFrom="opacity-100 sm:scale-100"
               leaveTo="opacity-0 sm:translate-y-4 sm:scale-95"
             >
-              <Dialog.Panel className="flex h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 text-left align-middle shadow-xl transition-all sm:h-[80vh] lg:h-[88vh]">
-                <div className="flex items-start justify-between border-b border-slate-800 px-4 py-4 sm:px-6">
+              <Dialog.Panel className="flex h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-border bg-surface-1 text-left align-middle shadow-xl transition-all sm:h-[80vh] lg:h-[88vh]">
+                <div className="flex items-start justify-between border-b border-border px-4 py-4 sm:px-6">
                   <div className="min-w-0">
-                    <Dialog.Title className="text-lg font-semibold text-slate-100">
+                    <Dialog.Title className="text-lg font-semibold text-text">
                       {formattedDate || 'Detail harian'}
                     </Dialog.Title>
-                    <p className="mt-1 text-sm text-slate-400">
+                    <p className="mt-1 text-sm text-muted">
                       {totals.count > 0
                         ? `${totals.count} ${isDebtMode ? 'hutang' : 'transaksi'}`
                         : isDebtMode
@@ -173,47 +173,47 @@ export default function DayDetailModal({
                   <button
                     type="button"
                     onClick={onClose}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-700 bg-slate-900 text-slate-300 transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface-alt text-muted transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     aria-label="Tutup detail hari"
                   >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
 
-                <div className="border-b border-slate-800 px-4 py-4 sm:px-6">
+                <div className="border-b border-border px-4 py-4 sm:px-6">
                   {isDebtMode ? (
                     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3">
-                        <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                      <div className="rounded-2xl border border-border bg-surface-alt/60 p-3">
+                        <dt className="text-xs font-semibold uppercase tracking-wide text-muted">
                           Total hutang
                         </dt>
                         <dd className="mt-1 text-sm font-mono text-amber-300">
                           -{formatCurrency(debtTotal)}
                         </dd>
                       </div>
-                      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3">
-                        <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                      <div className="rounded-2xl border border-border bg-surface-alt/60 p-3">
+                        <dt className="text-xs font-semibold uppercase tracking-wide text-muted">
                           Jumlah hutang
                         </dt>
-                        <dd className="mt-1 text-sm font-semibold text-slate-100">{totals.count}</dd>
+                        <dd className="mt-1 text-sm font-semibold text-text">{totals.count}</dd>
                       </div>
                     </dl>
                   ) : (
                     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3">
-                        <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Expense</dt>
+                      <div className="rounded-2xl border border-border bg-surface-alt/60 p-3">
+                        <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Expense</dt>
                         <dd className="mt-1 text-sm font-mono text-rose-400">
                           -{formatCurrency(totals.expense)}
                         </dd>
                       </div>
-                      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3">
-                        <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Income</dt>
+                      <div className="rounded-2xl border border-border bg-surface-alt/60 p-3">
+                        <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Income</dt>
                         <dd className="mt-1 text-sm font-mono text-emerald-400">
                           +{formatCurrency(totals.income)}
                         </dd>
                       </div>
-                      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3">
-                        <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Net</dt>
+                      <div className="rounded-2xl border border-border bg-surface-alt/60 p-3">
+                        <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Net</dt>
                         <dd
                           className={`mt-1 text-sm font-mono ${
                             net >= 0 ? 'text-emerald-400' : 'text-rose-400'
@@ -244,12 +244,12 @@ export default function DayDetailModal({
                       {Array.from({ length: 3 }).map((_, index) => (
                         <div
                           key={`skeleton-${index}`}
-                          className="h-24 animate-pulse rounded-2xl bg-slate-900/60"
+                          className="h-24 animate-pulse rounded-2xl bg-surface-alt/60"
                         />
                       ))}
                     </div>
                   ) : items.length === 0 ? (
-                    <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 text-center text-sm text-slate-400">
+                    <div className="rounded-2xl border border-border bg-surface-alt/60 p-6 text-center text-sm text-muted">
                       {isDebtMode ? 'Tidak ada hutang' : 'Tidak ada transaksi'}
                     </div>
                   ) : (
@@ -265,21 +265,21 @@ export default function DayDetailModal({
                           return (
                             <li
                               key={item.id}
-                              className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4"
+                              className="rounded-2xl border border-border bg-surface-alt/60 p-4"
                             >
                               <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div className="min-w-0 flex-1">
-                                  <p className="text-sm font-semibold text-slate-100">
+                                  <p className="text-sm font-semibold text-text">
                                     {item.title?.trim() || 'Tanpa judul'}
                                   </p>
-                                  <p className="mt-1 text-xs text-slate-400">
+                                  <p className="mt-1 text-xs text-muted">
                                     {categoryName} • {accountName}
                                   </p>
                                   {item.merchant_name ? (
-                                    <p className="mt-1 text-xs text-slate-400">Merchant: {item.merchant_name}</p>
+                                    <p className="mt-1 text-xs text-muted">Merchant: {item.merchant_name}</p>
                                   ) : null}
                                   {item.notes ? (
-                                    <p className="mt-2 text-sm text-slate-300">
+                                    <p className="mt-2 text-sm text-muted">
                                       {item.notes}
                                     </p>
                                   ) : null}
@@ -297,7 +297,7 @@ export default function DayDetailModal({
                                     <button
                                       type="button"
                                       onClick={() => handleEdit(item.id)}
-                                      className="inline-flex h-9 items-center justify-center gap-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 text-xs font-semibold text-slate-100 transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                                      className="inline-flex h-9 items-center justify-center gap-1 rounded-2xl border border-border bg-surface-alt px-3 text-xs font-semibold text-text transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                                       aria-label="Edit transaksi"
                                     >
                                       <Pencil className="h-4 w-4" /> Edit
@@ -306,7 +306,7 @@ export default function DayDetailModal({
                                       <button
                                         type="button"
                                         onClick={() => handleOpenReceipt(item.receipt_url)}
-                                        className="inline-flex h-9 items-center justify-center gap-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 text-xs font-semibold text-slate-100 transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                                        className="inline-flex h-9 items-center justify-center gap-1 rounded-2xl border border-border bg-surface-alt px-3 text-xs font-semibold text-text transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                                         aria-label="Lihat nota"
                                       >
                                         <ExternalLink className="h-4 w-4" /> Nota
@@ -347,37 +347,37 @@ export default function DayDetailModal({
                         return (
                           <li
                             key={item.id}
-                            className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4"
+                            className="rounded-2xl border border-border bg-surface-alt/60 p-4"
                           >
                             <div className="flex flex-wrap items-start justify-between gap-3">
                               <div className="min-w-0 flex-1">
-                                <p className="text-sm font-semibold text-slate-100">
+                                <p className="text-sm font-semibold text-text">
                                   {item.title?.trim() || 'Tanpa judul'}
                                 </p>
-                                <p className="mt-1 text-xs text-slate-400">
+                                <p className="mt-1 text-xs text-muted">
                                   {debtTypeLabel} • {item.party_name || 'Tanpa pihak'}
                                 </p>
-                                <p className="mt-1 text-xs text-slate-400">Jatuh tempo: {dueDateLabel}</p>
+                                <p className="mt-1 text-xs text-muted">Jatuh tempo: {dueDateLabel}</p>
                                 <span
                                   className={`mt-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${statusClass}`}
                                 >
                                   {statusLabel}
                                 </span>
                                 {item.notes ? (
-                                  <p className="mt-3 text-sm text-slate-300">{item.notes}</p>
+                                  <p className="mt-3 text-sm text-muted">{item.notes}</p>
                                 ) : null}
                               </div>
                               <div className="flex flex-col items-end gap-2">
                                 <span className="font-mono text-sm text-amber-300">
                                   Sisa {formatCurrency(item.amount)}
                                 </span>
-                                <span className="text-xs text-slate-400">
+                                <span className="text-xs text-muted">
                                   Total {formatCurrency(item.original_amount)}
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => handleViewDebt(item.id)}
-                                  className="inline-flex items-center gap-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                                  className="inline-flex items-center gap-1 rounded-2xl border border-border bg-surface-alt px-3 py-1 text-xs font-semibold text-text transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                                 >
                                   Kelola hutang
                                 </button>
@@ -390,7 +390,7 @@ export default function DayDetailModal({
                   )}
                 </div>
 
-                <div className="border-t border-slate-800 px-4 py-4 text-right text-xs text-slate-500 sm:px-6">
+                <div className="border-t border-border px-4 py-4 text-right text-xs text-muted sm:px-6">
                   Data ditarik sesuai filter aktif
                 </div>
               </Dialog.Panel>

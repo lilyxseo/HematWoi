@@ -128,7 +128,7 @@ export default function AdminPage() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl px-4 pb-20 pt-6 md:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-7xl px-4 pb-20 pt-6 md:px-6 lg:px-8">
         <section className="mb-8 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -196,7 +196,7 @@ export default function AdminPage() {
         <section className="space-y-6">
           <div className="rounded-2xl border border-border/60 bg-card p-6 shadow-sm md:p-8">{ActiveSection}</div>
         </section>
-      </main>
+      </div>
     </div>
   );
 }

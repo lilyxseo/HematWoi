@@ -87,7 +87,7 @@ export default function PaymentDrawer({
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(todayIso());
   const [notes, setNotes] = useState('');
-  const [includeTransaction, setIncludeTransaction] = useState(true);
+  const [includeTransaction, setIncludeTransaction] = useState(false);
   const [markAsPaid, setMarkAsPaid] = useState(true);
   const [allowOverpay, setAllowOverpay] = useState(false);
   const [accountId, setAccountId] = useState('');
@@ -143,7 +143,7 @@ export default function PaymentDrawer({
       setAmount('');
       setDate(todayIso());
       setNotes('');
-      setIncludeTransaction(true);
+      setIncludeTransaction(false);
       setMarkAsPaid(true);
       setAllowOverpay(false);
       setErrors({});
@@ -289,7 +289,7 @@ export default function PaymentDrawer({
         date: trimmedDate || todayIso(),
         notes: notes.trim() ? notes.trim() : null,
         includeTransaction,
-        accountId: accountId || null,
+        accountId: includeTransaction ? accountId || null : null,
         categoryId: includeTransaction ? categoryId || null : null,
         markAsPaid,
         allowOverpay,
@@ -454,7 +454,7 @@ export default function PaymentDrawer({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted">Opsi Transaksi</p>
-                    <p className="text-sm text-muted">Catat transaksi sekaligus untuk memperbarui saldo akun otomatis.</p>
+                    <p className="text-sm text-muted">Aktifkan hanya jika pembayaran ini belum dicatat sebagai transaksi dan perlu mengubah saldo akun.</p>
                   </div>
                   <label className="inline-flex items-center gap-2 text-sm font-semibold text-text">
                     <input
@@ -466,7 +466,7 @@ export default function PaymentDrawer({
                       }}
                       className="h-4 w-4 rounded border-border-subtle bg-surface text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     />
-                    Catat juga transaksi & update saldo akun
+                    Buat transaksi & perbarui saldo akun
                   </label>
                 </div>
 
@@ -562,41 +562,12 @@ export default function PaymentDrawer({
                       <div className="space-y-1">
                         <p className="text-xs font-semibold uppercase tracking-wide text-muted">Catatan tanpa transaksi</p>
                         <p className="text-sm text-muted">
-                          Simpan informasi akun sebagai referensi. Saldo akun dan riwayat transaksi tidak berubah otomatis.
+                          Hanya catat pelunasan hutang. Tidak membuat transaksi baru dan tidak mengubah saldo akun.
                         </p>
                       </div>
                     </div>
 
-                    <div className="min-w-0 flex flex-col gap-1.5 text-sm font-medium text-text">
-                      <label htmlFor="payment-account-note" className="form-label inline-flex items-center gap-2">
-                        <Wallet className="h-4 w-4 text-muted" aria-hidden="true" /> Akun sumber dana (opsional)
-                      </label>
-                      <select
-                        id="payment-account-note"
-                        value={accountId}
-                        onChange={(event) => setAccountId(event.target.value)}
-                        className="input"
-                        disabled={Boolean(accountsLoading) || accounts.length === 0}
-                      >
-                        {accountsLoading ? (
-                          <option value="">Memuat akun…</option>
-                        ) : (
-                          <>
-                            <option value="">Tidak pilih akun</option>
-                            {accounts.map((account) => (
-                              <option key={account.id} value={account.id}>
-                                {account.name}
-                              </option>
-                            ))}
-                          </>
-                        )}
-                      </select>
-                      {!accountsLoading && accounts.length === 0 ? (
-                        <span className="text-xs text-muted">Belum ada akun. Tambahkan akun baru melalui menu Akun.</span>
-                      ) : (
-                        <span className="text-xs text-muted">Saldo akun tidak akan diperbarui otomatis.</span>
-                      )}
-                    </div>
+
                   </div>
                 )}
               </div>

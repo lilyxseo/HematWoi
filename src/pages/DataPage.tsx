@@ -1,4 +1,5 @@
 // @ts-nocheck
+import PageHeader from '../layout/PageHeader';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownToLine,
@@ -622,7 +623,8 @@ function DataPageContent() {
   ];
 
   return (
-    <main className="min-w-0 w-full px-4 md:px-6 py-5 space-y-6">
+    <div className="min-w-0 w-full space-y-6 px-2 py-3 sm:px-4 md:px-6 md:py-5">
+      <PageHeader title="Data" description="Periksa, kelola, impor, ekspor, dan cadangkan data keuanganmu." />
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {cardSummary.map((card) => (
           <div key={card.label} className="rounded-3xl border border-border bg-card/80 p-4 shadow-sm">
@@ -943,7 +945,7 @@ function DataPageContent() {
         existingHashes={existingHashes}
         userId={userId}
       />
-    </main>
+    </div>
   );
 }
 
