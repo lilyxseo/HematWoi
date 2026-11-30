@@ -85,7 +85,7 @@ export default function CalendarGrid({
         ))}
       </div>
       {isLoading ? (
-        <div className="pointer-events-none absolute inset-0 rounded-2xl border border-border/80 bg-surface-1/85 backdrop-blur-sm">
+        <div className="pointer-events-none absolute inset-0 rounded-2xl border border-border/80 bg-surface-1/80 backdrop-blur-sm">
           <div className="flex h-full w-full items-center justify-center">
             <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-[var(--accent)]" aria-label="Memuat kalender" />
           </div>
