@@ -189,12 +189,12 @@ export default function TransactionsFilters({
 
   return (
     <section
-      className="flex flex-col gap-4 rounded-3xl bg-slate-950/70 p-4 text-slate-200 shadow-lg ring-1 ring-slate-800 backdrop-blur"
+      className="flex flex-col gap-4 rounded-3xl bg-surface/70 p-4 text-text shadow-lg ring-1 ring-border backdrop-blur"
       role="search"
       aria-label="Filter transaksi"
     >
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex min-w-[240px] flex-1 items-center">
+        <div className="relative flex min-w-0 w-full sm:min-w-[240px] flex-1 items-center">
           <input
             id={searchId}
             ref={internalSearchRef}
@@ -202,7 +202,7 @@ export default function TransactionsFilters({
             value={searchTerm}
             onChange={handleSearchInput}
             placeholder="Cari judul atau catatan"
-            className="h-11 w-full rounded-2xl bg-slate-900/60 px-4 text-sm text-slate-200 placeholder:text-slate-500 ring-2 ring-slate-800 focus:outline-none focus:ring-[var(--accent)]"
+            className="h-11 w-full rounded-2xl bg-surface-alt/60 px-4 text-sm text-text placeholder:text-muted ring-2 ring-border focus:outline-none focus:ring-[var(--accent)]"
             aria-label="Cari transaksi"
           />
         </div>
@@ -213,7 +213,7 @@ export default function TransactionsFilters({
               id={typeId}
               value={filter.type}
               onChange={handleTypeChange}
-              className="h-11 w-full rounded-2xl bg-slate-900/60 px-4 text-sm font-medium text-slate-200 ring-2 ring-slate-800 focus:outline-none focus:ring-[var(--accent)]"
+              className="h-11 w-full rounded-2xl bg-surface-alt/60 px-4 text-sm font-medium text-text ring-2 ring-border focus:outline-none focus:ring-[var(--accent)]"
             >
               <option value="all">Semua tipe</option>
               <option value="income">Pemasukan</option>
@@ -231,14 +231,14 @@ export default function TransactionsFilters({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex w-full min-w-[160px] flex-1 items-center md:w-auto">
+        <label className="flex w-full min-w-0 sm:min-w-[160px] flex-1 items-center md:w-auto">
           <span className="sr-only">Preset rentang waktu</span>
           <div className="relative w-full">
             <select
               id={rangeId}
               value={presetValue}
               onChange={handlePresetChange}
-              className="select-no-arrow h-11 w-full appearance-none rounded-2xl bg-slate-900/60 px-4 text-sm font-medium text-slate-200 ring-2 ring-slate-800 focus:outline-none focus:ring-[var(--accent)]"
+              className="select-no-arrow h-11 w-full appearance-none rounded-2xl bg-surface-alt/60 px-4 text-sm font-medium text-text ring-2 ring-border focus:outline-none focus:ring-[var(--accent)]"
             >
               {Object.entries(PRESET_OPTIONS).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -246,15 +246,15 @@ export default function TransactionsFilters({
                 </option>
               ))}
             </select>
-            <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+            <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
           </div>
         </label>
         <div className="flex flex-1 flex-wrap gap-3 md:flex-nowrap">
           <label
-            className="flex min-w-[160px] flex-1 items-center gap-2 rounded-2xl bg-slate-900/60 pl-0 pr-0 ring-2 ring-slate-800 focus-within:ring-[var(--accent)]"
+            className="flex min-w-0 sm:min-w-[160px] flex-1 items-center gap-2 rounded-2xl bg-surface-alt/60 pl-0 pr-0 ring-2 ring-border focus-within:ring-[var(--accent)]"
             onClick={() => openNativePicker(startInputRef.current)}
           >
-            <Calendar className="ml-3 h-4 w-4 flex-shrink-0 text-slate-500" aria-hidden="true" />
+            <Calendar className="ml-3 h-4 w-4 flex-shrink-0 text-muted" aria-hidden="true" />
             <input
               id={startId}
               ref={startInputRef}
@@ -268,15 +268,15 @@ export default function TransactionsFilters({
                   openNativePicker(event.currentTarget);
                 }
               }}
-              className="date-input-no-indicator h-10 flex-1 bg-transparent text-sm text-slate-200 focus:outline-none"
+              className="date-input-no-indicator h-10 flex-1 bg-transparent text-sm text-text focus:outline-none"
               aria-label="Tanggal mulai"
             />
           </label>
           <label
-            className="flex min-w-[160px] flex-1 items-center gap-2 rounded-2xl bg-slate-900/60 pl-0 pr-0 ring-2 ring-slate-800 focus-within:ring-[var(--accent)]"
+            className="flex min-w-0 sm:min-w-[160px] flex-1 items-center gap-2 rounded-2xl bg-surface-alt/60 pl-0 pr-0 ring-2 ring-border focus-within:ring-[var(--accent)]"
             onClick={() => openNativePicker(endInputRef.current)}
           >
-            <Calendar className="ml-3 h-4 w-4 flex-shrink-0 text-slate-500" aria-hidden="true" />
+            <Calendar className="ml-3 h-4 w-4 flex-shrink-0 text-muted" aria-hidden="true" />
             <input
               id={endId}
               ref={endInputRef}
@@ -290,19 +290,19 @@ export default function TransactionsFilters({
                   openNativePicker(event.currentTarget);
                 }
               }}
-              className="date-input-no-indicator h-10 flex-1 bg-transparent text-sm text-slate-200 focus:outline-none"
+              className="date-input-no-indicator h-10 flex-1 bg-transparent text-sm text-text focus:outline-none"
               aria-label="Tanggal akhir"
             />
           </label>
         </div>
         <div className="flex flex-1 items-center justify-end gap-3">
-          <label className="md:hidden inline-flex min-w-[160px] flex-1 items-center">
+          <label className="md:hidden inline-flex min-w-0 sm:min-w-[160px] flex-1 items-center">
             <span className="sr-only">Urutkan transaksi</span>
             <select
               id={sortId}
               value={sort}
               onChange={(event) => onSortChange(event.target.value)}
-              className="h-11 w-full rounded-2xl bg-slate-900/60 px-4 text-sm font-medium text-slate-200 ring-2 ring-slate-800 focus:outline-none focus:ring-[var(--accent)]"
+              className="h-11 w-full rounded-2xl bg-surface-alt/60 px-4 text-sm font-medium text-text ring-2 ring-border focus:outline-none focus:ring-[var(--accent)]"
             >
               {Object.entries(SORT_OPTIONS).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -314,7 +314,7 @@ export default function TransactionsFilters({
           <button
             type="button"
             onClick={onClear}
-            className="inline-flex h-11 items-center justify-center rounded-2xl bg-slate-900/60 px-4 text-sm font-semibold text-slate-200 ring-2 ring-slate-800 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="inline-flex h-11 items-center justify-center rounded-2xl bg-surface-alt/60 px-4 text-sm font-semibold text-text ring-2 ring-border transition hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           >
             Bersihkan
           </button>
@@ -426,17 +426,17 @@ function CategoryMultiSelect({
   };
 
   return (
-    <div className="flex flex-1 min-w-[200px]">
+    <div className="flex flex-1 min-w-0 sm:min-w-[200px]">
       <button
         type="button"
         ref={triggerRef}
         onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex h-11 w-full items-center justify-between rounded-2xl bg-slate-900/60 px-4 text-sm font-medium text-slate-200 ring-2 ring-slate-800 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        className="inline-flex h-11 w-full items-center justify-between rounded-2xl bg-surface-alt/60 px-4 text-sm font-medium text-text ring-2 ring-border transition hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
         aria-haspopup="listbox"
         aria-expanded={open}
       >
         <span className="truncate">{summaryLabel}</span>
-        <span className="ml-3 flex items-center gap-2 text-slate-500">
+        <span className="ml-3 flex items-center gap-2 text-muted">
           {isLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </span>
@@ -449,43 +449,43 @@ function CategoryMultiSelect({
               ref={panelRef}
               role="listbox"
               aria-multiselectable="true"
-              className="absolute max-h-[360px] w-[min(360px,calc(100%-32px))] overflow-hidden rounded-3xl bg-slate-900/95 text-slate-200 shadow-2xl ring-1 ring-slate-800 backdrop-blur"
+              className="absolute max-h-[360px] w-[min(360px,calc(100%-2rem))] overflow-hidden rounded-3xl bg-surface-alt/95 text-text shadow-2xl ring-1 ring-border backdrop-blur"
               style={{ top: position.top, left: position.left, width: position.width || undefined }}
             >
               <div className="flex items-center justify-between px-4 pb-3 pt-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Kategori</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">Kategori</p>
                 <button
                   type="button"
                   onClick={clear}
-                  className="rounded-full px-2 py-1 text-xs text-slate-400 transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                  className="rounded-full px-2 py-1 text-xs text-muted transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 >
                   Reset
                 </button>
               </div>
               <div className="px-4 pb-3">
-                <div className="flex items-center gap-2 rounded-2xl bg-slate-800/80 px-3">
-                  <Search className="h-4 w-4 flex-shrink-0 text-slate-500" aria-hidden="true" />
+                <div className="flex items-center gap-2 rounded-2xl bg-surface-2/80 px-3">
+                  <Search className="h-4 w-4 flex-shrink-0 text-muted" aria-hidden="true" />
                   <input
                     type="search"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="Cari kategori"
-                    className="h-9 w-full bg-transparent text-sm text-slate-200 placeholder:text-slate-500 focus:outline-none"
+                    className="h-9 w-full bg-transparent text-sm text-text placeholder:text-muted focus:outline-none"
                   />
                 </div>
               </div>
               <div className="max-h-[240px] overflow-y-auto px-2 pb-4">
                 {isLoading && (
-                  <div className="flex items-center gap-2 px-4 py-3 text-sm text-slate-400">
+                  <div className="flex items-center gap-2 px-4 py-3 text-sm text-muted">
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                     Memuat kategori...
                   </div>
                 )}
                 {!isLoading && hasError && filteredCategories.length === 0 && (
-                  <p className="px-4 py-3 text-sm text-rose-200">Gagal memuat kategori</p>
+                  <p className="px-4 py-3 text-sm text-rose-700 dark:text-rose-200">Gagal memuat kategori</p>
                 )}
                 {!isLoading && !hasError && filteredCategories.length === 0 && (
-                  <p className="px-4 py-3 text-sm text-slate-400">Kategori tidak ditemukan</p>
+                  <p className="px-4 py-3 text-sm text-muted">Kategori tidak ditemukan</p>
                 )}
                 {!isLoading &&
                   filteredCategories.map((cat) => {
@@ -497,7 +497,7 @@ function CategoryMultiSelect({
                         onClick={() => toggle(cat.id)}
                         className={clsx(
                           "flex w-full items-center justify-between rounded-2xl px-3 py-2 text-left text-sm transition",
-                          checked ? "bg-[var(--accent)]/15 text-slate-50" : "text-slate-300 hover:bg-slate-800/80",
+                          checked ? "bg-[var(--accent)]/15 text-text" : "text-muted hover:bg-surface-2/80",
                         )}
                         role="option"
                         aria-selected={checked}

@@ -50,82 +50,82 @@ export default function MonthSummary({
 
   if (mode === 'debts') {
     return (
-      <section className="rounded-3xl border border-slate-800 bg-slate-950/80 p-4 shadow-sm sm:p-6">
+      <section className="rounded-3xl border border-border bg-surface/80 p-4 shadow-sm sm:p-6">
         <header className="flex flex-col gap-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Ringkasan Hutang Bulan Ini</p>
-          <h2 className="text-lg font-semibold text-slate-100">{monthLabel}</h2>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Ringkasan Hutang Bulan Ini</p>
+          <h2 className="text-lg font-semibold text-text">{monthLabel}</h2>
         </header>
         <div className="mt-6 space-y-4">
-          <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
-            <div className="flex items-center justify-between text-sm text-slate-300">
+          <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface-alt/50 p-4">
+            <div className="flex items-center justify-between text-sm text-muted">
               <span>Total hutang jatuh tempo</span>
-              <span className="font-mono text-amber-300">-{formatCurrency(expense)}</span>
+              <span className="font-mono text-amber-700 dark:text-amber-300">-{formatCurrency(expense)}</span>
             </div>
-            <div className="flex items-center justify-between text-sm text-slate-300">
+            <div className="flex items-center justify-between text-sm text-muted">
               <span>Jumlah hutang</span>
-              <span className="font-semibold text-slate-100">{itemCount}</span>
+              <span className="font-semibold text-text">{itemCount}</span>
             </div>
-            <div className="flex items-center justify-between text-sm text-slate-300">
+            <div className="flex items-center justify-between text-sm text-muted">
               <span>Periode sebelumnya</span>
-              <span className="font-mono text-slate-200">-{formatCurrency(previousExpense)}</span>
+              <span className="font-mono text-text">-{formatCurrency(previousExpense)}</span>
             </div>
           </div>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-muted">
             Menampilkan hutang berstatus berjalan atau terlambat berdasarkan tanggal jatuh tempo.
           </p>
         </div>
         {isLoading ? (
-          <div className="mt-4 text-xs text-slate-500">Memuat ringkasan...</div>
+          <div className="mt-4 text-xs text-muted">Memuat ringkasan...</div>
         ) : null}
       </section>
     );
   }
 
   return (
-    <section className="rounded-3xl border border-slate-800 bg-slate-950/80 p-4 shadow-sm sm:p-6">
+    <section className="rounded-3xl border border-border bg-surface/80 p-4 shadow-sm sm:p-6">
       <header className="flex flex-col gap-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Ringkasan Bulan</p>
-        <h2 className="text-lg font-semibold text-slate-100">{monthLabel}</h2>
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Ringkasan Bulan</p>
+        <h2 className="text-lg font-semibold text-text">{monthLabel}</h2>
       </header>
       <div className="mt-6 space-y-4">
-        <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
-          <div className="flex items-center justify-between text-sm text-slate-300">
+        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface-alt/50 p-4">
+          <div className="flex items-center justify-between text-sm text-muted">
             <span>Total Expense MTD</span>
-            <span className="font-mono text-rose-400">-{formatCurrency(expense)}</span>
+            <span className="font-mono text-rose-700 dark:text-rose-400">-{formatCurrency(expense)}</span>
           </div>
-          <div className="flex items-center justify-between text-sm text-slate-300">
+          <div className="flex items-center justify-between text-sm text-muted">
             <span>Total Income MTD</span>
-            <span className="font-mono text-emerald-400">+{formatCurrency(income)}</span>
+            <span className="font-mono text-emerald-700 dark:text-emerald-400">+{formatCurrency(income)}</span>
           </div>
-          <div className="flex items-center justify-between text-sm text-slate-300">
+          <div className="flex items-center justify-between text-sm text-muted">
             <span>Net</span>
-            <span className={`font-mono ${net >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            <span className={`font-mono ${net >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
               {net >= 0 ? '+' : ''}
               {formatCurrency(net)}
             </span>
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+        <div className="rounded-2xl border border-border bg-surface-alt/50 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">
             Expense vs bulan lalu
           </p>
           <div className="mt-3 flex items-center gap-3">
             {momInfo.tone === 'up' ? (
-              <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-rose-500/10 text-rose-300">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-rose-500/10 text-rose-700 dark:text-rose-300">
                 <TrendingUp className="h-5 w-5" />
               </div>
             ) : momInfo.tone === 'down' ? (
-              <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-300">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
                 <TrendingDown className="h-5 w-5" />
               </div>
             ) : (
-              <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-slate-800 text-slate-300">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface-2 text-muted">
                 <TrendingUp className="h-5 w-5 rotate-90" />
               </div>
             )}
             <div className="flex flex-col">
-              <p className="text-sm font-semibold text-slate-100">{momInfo.label}</p>
-              <p className="text-xs text-slate-400">
+              <p className="text-sm font-semibold text-text">{momInfo.label}</p>
+              <p className="text-xs text-muted">
                 Bulan lalu: {formatCurrency(previousExpense)} pengeluaran
               </p>
             </div>
@@ -133,7 +133,7 @@ export default function MonthSummary({
         </div>
       </div>
       {isLoading ? (
-        <div className="mt-4 text-xs text-slate-500">Memuat ringkasan...</div>
+        <div className="mt-4 text-xs text-muted">Memuat ringkasan...</div>
       ) : null}
     </section>
   );

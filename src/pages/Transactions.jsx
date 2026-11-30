@@ -1,3 +1,4 @@
+import Modal from "../components/Modal";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import clsx from "clsx";
@@ -918,7 +919,7 @@ export default function Transactions() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1280px] px-4 pb-10 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-[1280px] min-w-0 px-1 pb-6 sm:px-3 xl:px-5">
       <PageHeader title="Transaksi" description={PAGE_DESCRIPTION}>
         <button
           type="button"
@@ -934,7 +935,7 @@ export default function Transactions() {
           type="button"
           onClick={handleExport}
           disabled={exporting}
-          className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white/80 backdrop-blur focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-alt/60 px-4 py-2 text-sm font-medium text-muted backdrop-blur focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60 disabled:cursor-not-allowed disabled:opacity-50"
           aria-label="Export CSV (Ctrl+E)"
         >
           {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Export CSV
@@ -947,7 +948,7 @@ export default function Transactions() {
             type="button"
             onClick={toggleFilterPanel}
             className={clsx(
-              "md:hidden flex w-full items-center justify-between gap-3 rounded-2xl border border-white/10 bg-slate-900/70 px-4 py-3 text-sm font-semibold text-white shadow transition-colors",
+              "md:hidden flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-surface-alt/70 px-4 py-3 text-sm font-semibold text-text shadow transition-colors",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
             )}
             aria-controls={filterPanelId}
@@ -999,7 +1000,7 @@ export default function Transactions() {
         </div>
 
         {showSyncBadge && (
-          <div className="flex items-center justify-between rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          <div className="flex items-center justify-between rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-200">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4" />
               <span>
@@ -1012,7 +1013,7 @@ export default function Transactions() {
               <button
                 type="button"
                 onClick={handleFlushQueue}
-                className="rounded-full border border-amber-400/50 px-3 py-1 text-xs font-semibold text-amber-200 hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring focus-visible:ring-amber-400/60"
+                className="rounded-full border border-amber-400/50 px-3 py-1 text-xs font-semibold text-amber-700 dark:text-amber-200 hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring focus-visible:ring-amber-400/60"
               >
                 Flush Sekarang
               </button>
@@ -1101,8 +1102,8 @@ export default function Transactions() {
 
         {confirmState && (
           <Modal open={Boolean(confirmState)} onClose={handleCloseConfirm} title="Konfirmasi Hapus">
-            <div className="space-y-4 text-white">
-              <p className="text-sm text-white/80">
+            <div className="space-y-4 text-text">
+              <p className="text-sm text-muted">
                 {confirmState.ids.length === 1
                   ? 'Hapus transaksi ini? Tindakan dapat diurungkan selama 6 detik.'
                   : `Hapus ${confirmState.ids.length} transaksi? Tindakan dapat diurungkan selama 6 detik.`}
@@ -1191,8 +1192,8 @@ export default function Transactions() {
 function ActiveFilterChips({ chips, onRemove }) {
   if (!chips?.length) return null;
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-3 text-xs text-slate-300 shadow-lg shadow-slate-950/30">
-      <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface-alt/60 px-4 py-3 text-xs text-muted shadow-lg shadow-black/10">
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted">
         Filter aktif ({chips.length})
       </span>
       <div className="flex flex-wrap items-center gap-2">
@@ -1201,7 +1202,7 @@ function ActiveFilterChips({ chips, onRemove }) {
             key={chip.key}
             type="button"
             onClick={() => onRemove(chip)}
-            className="group inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-brand/40 hover:bg-brand/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+            className="group inline-flex items-center gap-2 rounded-full border border-border bg-surface-alt/60 px-3 py-1.5 text-xs font-medium text-text transition hover:border-brand/40 hover:bg-brand/10 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             aria-label={`Hapus filter ${chip.label}`}
           >
             <span className="truncate">{chip.label}</span>
@@ -1219,7 +1220,7 @@ function SummaryCards({ summary, loading, periodLabel }) {
       key: "income",
       title: "Pemasukan",
       value: summary?.income ?? 0,
-      accent: "text-emerald-400",
+      accent: "text-emerald-700 dark:text-emerald-400",
       icon: ArrowUpRight,
       tone: "from-emerald-500/20 via-emerald-500/10 to-transparent",
     },
@@ -1227,7 +1228,7 @@ function SummaryCards({ summary, loading, periodLabel }) {
       key: "expense",
       title: "Pengeluaran",
       value: summary?.expense ?? 0,
-      accent: "text-rose-400",
+      accent: "text-rose-700 dark:text-rose-400",
       icon: ArrowDownRight,
       tone: "from-rose-500/20 via-rose-500/10 to-transparent",
     },
@@ -1246,23 +1247,23 @@ function SummaryCards({ summary, loading, periodLabel }) {
       {cards.map((card) => (
         <div
           key={card.key}
-          className="relative overflow-hidden rounded-2xl border border-white/10 bg-slate-950/70 p-5 shadow-lg shadow-slate-950/40"
+          className="relative overflow-hidden rounded-2xl border border-border bg-surface/70 p-5 shadow-lg shadow-black/10"
         >
           <div className={clsx("pointer-events-none absolute inset-0 opacity-60", "bg-gradient-to-br", card.tone)} />
           <div className="relative">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">{card.title}</p>
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-semibold uppercase text-slate-300">
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted">{card.title}</p>
+              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-alt/60 px-2 py-1 text-[10px] font-semibold uppercase text-muted">
                 {periodLabel}
               </span>
             </div>
             <div className="mt-3 flex items-end justify-between gap-2">
               {loading ? (
-                <div className="h-6 w-32 animate-pulse rounded-full bg-white/10" />
+                <div className="h-6 w-32 animate-pulse rounded-full bg-surface-alt" />
               ) : (
                 <p className={clsx("text-2xl font-semibold", card.accent)}>{formatIDR(card.value)}</p>
               )}
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-slate-200">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface-alt/60 text-text">
                 <card.icon className="h-4 w-4" />
               </span>
             </div>
@@ -1288,14 +1289,14 @@ function UndoSnackbar({ open, message, onUndo, loading }) {
   if (!open) return null;
 
   return (
-    <div className="pointer-events-none fixed bottom-6 left-1/2 z-[60] w-full max-w-sm -translate-x-1/2 px-4 sm:max-w-md">
-      <div className="pointer-events-auto flex items-center gap-3 rounded-2xl bg-slate-950/95 px-4 py-3 text-sm text-white shadow-xl ring-1 ring-white/10">
+    <div className="pointer-events-none fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 z-[60] w-full max-w-sm -translate-x-1/2 px-4 sm:max-w-md">
+      <div className="pointer-events-auto flex items-center gap-3 rounded-2xl bg-surface/95 px-4 py-3 text-sm text-text shadow-xl ring-1 ring-border">
         <span className="flex-1 text-left">{message}</span>
         <button
           type="button"
           onClick={onUndo}
           disabled={loading}
-          className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-white transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:cursor-not-allowed disabled:opacity-70"
+          className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-alt px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-text transition hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:cursor-not-allowed disabled:opacity-70"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}
           Urungkan
@@ -1307,15 +1308,15 @@ function UndoSnackbar({ open, message, onUndo, loading }) {
 
 function EmptyTransactionsState({ onResetFilters, onOpenAdd }) {
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-slate-950 via-slate-900/80 to-slate-950 px-8 py-16 text-center text-slate-200 shadow-xl shadow-slate-950/50">
-      <div className="pointer-events-none absolute -left-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" />
+    <div className="relative overflow-hidden rounded-3xl border border-border bg-gradient-to-br from-surface via-surface-alt/80 to-surface px-8 py-16 text-center text-text shadow-xl shadow-black/10">
+      <div className="pointer-events-none absolute -left-10 -top-10 h-32 w-32 rounded-full bg-surface-alt blur-2xl" />
       <div className="pointer-events-none absolute -bottom-16 right-0 h-40 w-40 rounded-full bg-[var(--accent)]/15 blur-3xl" />
-      <span className="relative inline-flex items-center justify-center rounded-2xl border border-white/10 bg-white/5 p-3 text-[var(--accent)]">
+      <span className="relative inline-flex items-center justify-center rounded-2xl border border-border bg-surface-alt/60 p-3 text-[var(--accent)]">
         <Inbox className="h-7 w-7" aria-hidden="true" />
       </span>
       <div className="relative mt-4 space-y-2">
         <h2 className="text-xl font-semibold">Belum ada transaksi</h2>
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-muted">
           Mulai catat transaksi pertama untuk mendapatkan insight keuangan yang lebih lengkap.
         </p>
       </div>
@@ -1323,7 +1324,7 @@ function EmptyTransactionsState({ onResetFilters, onOpenAdd }) {
         <button
           type="button"
           onClick={onResetFilters}
-          className="inline-flex h-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5 px-4 text-sm font-semibold text-slate-200 transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          className="inline-flex h-11 items-center justify-center rounded-2xl border border-border bg-surface-alt/60 px-4 text-sm font-semibold text-text transition hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
         >
           Bersihkan Filter
         </button>
@@ -1392,27 +1393,27 @@ function BulkEditDialog({
     <Modal open={open} onClose={onClose} title={title}>
       {loading ? (
         <div className="flex items-center justify-center py-10">
-          <Loader2 className="h-6 w-6 animate-spin text-white" aria-hidden="true" />
+          <Loader2 className="h-6 w-6 animate-spin text-brand" aria-hidden="true" />
         </div>
       ) : (
         <form className="space-y-4" onSubmit={handleSubmit}>
           {mode === "date" ? (
-            <label className="flex flex-col gap-2 text-sm text-white/80">
+            <label className="flex flex-col gap-2 text-sm text-muted">
               <span>Pilih tanggal baru</span>
               <input
                 type="date"
                 value={value}
                 onChange={(event) => setValue(event.target.value)}
-                className="rounded-2xl border border-white/15 bg-white/10 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+                className="rounded-2xl border border-border bg-surface-alt px-3 py-2 text-sm text-text focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
               />
             </label>
           ) : (
-            <label className="flex flex-col gap-2 text-sm text-white/80">
+            <label className="flex flex-col gap-2 text-sm text-muted">
               <span>Pilih kategori baru</span>
               <select
                 value={value}
                 onChange={(event) => setValue(event.target.value)}
-                className="rounded-2xl border border-white/15 bg-white/10 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+                className="rounded-2xl border border-border bg-surface-alt px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
               >
                 <option value="">Pilih kategori</option>
                 {options.map((option) => (
@@ -1427,7 +1428,7 @@ function BulkEditDialog({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white/80 focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+              className="rounded-full border border-border bg-surface-alt/60 px-4 py-2 text-sm font-medium text-muted focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
             >
               Batal
             </button>
@@ -1447,37 +1448,6 @@ function BulkEditDialog({
 
 
 
-function Modal({ open, onClose, title, children }) {
-  useEffect(() => {
-    if (!open) return undefined;
-    const handler = (event) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [open, onClose]);
-
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="absolute inset-0" onClick={onClose} aria-hidden />
-      <div className="relative z-10 w-full max-w-2xl overflow-hidden rounded-3xl border border-white/10 bg-slate-950/95 shadow-xl backdrop-blur">
-        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
-          <h2 className="text-lg font-semibold text-white">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full border border-white/10 bg-white/10 p-2 text-white/70 hover:bg-white/20 focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
-            aria-label="Tutup dialog"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="max-h-[70vh] overflow-y-auto px-6 py-5 text-sm text-white/80">{children}</div>
-      </div>
-    </div>
-  );
-}
 
 function getInitialNotesValue(data) {
   if (!data) return "";
@@ -1830,20 +1800,20 @@ function TransactionFormDialog({ open, onClose, initialData, onSuccess, addToast
   return (
     <Modal open={open} onClose={onClose} title={isEdit ? "Edit Transaksi" : "Transaksi"}>
       {blockingTransactionError ? (
-        <div className="space-y-4 py-12 text-center text-white/80">
+        <div className="space-y-4 py-12 text-center text-muted">
           <p className="text-sm">Gagal memuat data transaksi. Coba muat ulang.</p>
           <div className="flex justify-center gap-3">
             <button
               type="button"
               onClick={handleRetryTransaction}
-              className="rounded-full bg-white/20 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/30 focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+              className="rounded-full bg-surface-alt px-4 py-2 text-sm font-semibold text-white transition hover:bg-surface-alt focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
             >
               Refresh
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full border border-white/10 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+              className="rounded-full border border-border bg-surface-alt px-4 py-2 text-sm font-semibold text-white transition hover:bg-surface-alt focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
             >
               Tutup
             </button>
@@ -1851,25 +1821,25 @@ function TransactionFormDialog({ open, onClose, initialData, onSuccess, addToast
         </div>
       ) : shouldShowSkeleton ? (
         <div className="space-y-4 py-6">
-          <div className="h-9 w-40 rounded-xl bg-white/10" />
+          <div className="h-9 w-40 rounded-xl bg-surface-alt" />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="h-11 rounded-xl bg-white/10" />
-            <div className="h-11 rounded-xl bg-white/10" />
-            <div className="h-11 rounded-xl bg-white/10" />
-            <div className="h-11 rounded-xl bg-white/10" />
+            <div className="h-11 rounded-xl bg-surface-alt" />
+            <div className="h-11 rounded-xl bg-surface-alt" />
+            <div className="h-11 rounded-xl bg-surface-alt" />
+            <div className="h-11 rounded-xl bg-surface-alt" />
           </div>
-          <div className="h-10 rounded-xl bg-white/10" />
-          <div className="h-20 rounded-xl bg-white/10" />
+          <div className="h-10 rounded-xl bg-surface-alt" />
+          <div className="h-20 rounded-xl bg-surface-alt" />
         </div>
       ) : (
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="flex flex-col gap-2 text-sm">
-              <span className="text-xs font-semibold uppercase tracking-wide text-white/60">Jenis</span>
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted">Jenis</span>
               <select
                 value={type}
                 onChange={handleTypeChange}
-                className="rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+                className="rounded-xl border border-border bg-surface-alt px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
               >
                 <option value="expense">Pengeluaran</option>
                 <option value="income">Pemasukan</option>
@@ -1877,27 +1847,27 @@ function TransactionFormDialog({ open, onClose, initialData, onSuccess, addToast
               </select>
             </label>
             <label className="flex flex-col gap-2 text-sm">
-              <span className="text-xs font-semibold uppercase tracking-wide text-white/60">Tanggal</span>
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted">Tanggal</span>
               <input
                 type="date"
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
-                className="rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+                className="rounded-xl border border-border bg-surface-alt px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
               />
             </label>
             <label className="flex flex-col gap-2 text-sm">
-              <span className="text-xs font-semibold uppercase tracking-wide text-white/60">Nominal</span>
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted">Nominal</span>
               <input
                 type="text"
                 inputMode="decimal"
                 value={amount}
                 onChange={(event) => setAmount(formatAmountInputValue(event.target.value))}
-                className="rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+                className="rounded-xl border border-border bg-surface-alt px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
               />
             </label>
             {!isTransfer && (
               <label className="flex flex-col gap-2 text-sm">
-                <span className="text-xs font-semibold uppercase tracking-wide text-white/60">Kategori</span>
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted">Kategori</span>
                 <select
                   value={categoryId}
                   onChange={handleCategoryChange}
@@ -1906,7 +1876,7 @@ function TransactionFormDialog({ open, onClose, initialData, onSuccess, addToast
                     Boolean(categoriesError) ||
                     (categoryOptions.length === 0 && !categoryId)
                   }
-                  className="rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="rounded-xl border border-border bg-surface-alt px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <option value="">{categoriesLoading ? "Memuat kategori..." : "Pilih kategori"}</option>
                   {categoryOptions.map((cat) => (
@@ -1916,42 +1886,42 @@ function TransactionFormDialog({ open, onClose, initialData, onSuccess, addToast
                   ))}
                 </select>
                 {categoriesError && (
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/80">
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-alt/60 px-3 py-2 text-xs text-muted">
                     <span>Gagal memuat kategori. Coba muat ulang.</span>
                     <button
                       type="button"
                       onClick={handleRetryCategories}
-                      className="rounded-full bg-white/20 px-3 py-1 text-xs font-semibold text-white transition hover:bg-white/30 focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+                      className="rounded-full bg-surface-alt px-3 py-1 text-xs font-semibold text-white transition hover:bg-surface-alt focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
                     >
                       Refresh
                     </button>
                   </div>
                 )}
                 {!categoriesLoading && !categoriesError && categoryOptions.length === 0 && (
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-white/10 bg-white/5 px-3 py-2 text-xs text-white/70">
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-surface-alt/60 px-3 py-2 text-xs text-muted">
                     <span>Belum ada kategori untuk tipe ini.</span>
                     <a
                       href="/categories"
-                      className="inline-flex items-center rounded-full bg-white/20 px-3 py-1 text-xs font-semibold text-white transition hover:bg-white/30 focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+                      className="inline-flex items-center rounded-full bg-surface-alt px-3 py-1 text-xs font-semibold text-white transition hover:bg-surface-alt focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
                     >
                       Tambah Kategori
                     </a>
                   </div>
                 )}
                 {categoryHint && (
-                  <span className="mt-1 text-xs text-amber-300">{categoryHint}</span>
+                  <span className="mt-1 text-xs text-amber-700 dark:text-amber-300">{categoryHint}</span>
                 )}
               </label>
             )}
             {isTransfer ? (
               <>
                 <label className="flex flex-col gap-2 text-sm">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-white/60">Dari</span>
+                  <span className="text-xs font-semibold uppercase tracking-wide text-muted">Dari</span>
                 <select
                   value={accountId}
                   onChange={(event) => setAccountId(event.target.value)}
                   disabled={accountsLoading && accounts.length === 0}
-                  className="rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+                  className="rounded-xl border border-border bg-surface-alt px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
                 >
                   <option value="">
                     {accountsLoading && accounts.length === 0 ? "Memuat akun..." : "Pilih akun sumber"}
@@ -1964,12 +1934,12 @@ function TransactionFormDialog({ open, onClose, initialData, onSuccess, addToast
                   </select>
                 </label>
                 <label className="flex flex-col gap-2 text-sm">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-white/60">Tujuan</span>
+                  <span className="text-xs font-semibold uppercase tracking-wide text-muted">Tujuan</span>
                 <select
                   value={toAccountId}
                   onChange={(event) => setToAccountId(event.target.value)}
                   disabled={accountsLoading && accounts.length === 0}
-                  className="rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+                  className="rounded-xl border border-border bg-surface-alt px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
                 >
                   <option value="">
                     {accountsLoading && accounts.length === 0 ? "Memuat akun..." : "Pilih akun tujuan"}
@@ -1984,12 +1954,12 @@ function TransactionFormDialog({ open, onClose, initialData, onSuccess, addToast
               </>
             ) : (
               <label className="flex flex-col gap-2 text-sm">
-                <span className="text-xs font-semibold uppercase tracking-wide text-white/60">Akun</span>
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted">Akun</span>
                 <select
                   value={accountId}
                   onChange={(event) => setAccountId(event.target.value)}
                   disabled={accountsLoading && accounts.length === 0}
-                  className="rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+                  className="rounded-xl border border-border bg-surface-alt px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
                 >
                   <option value="">
                     {accountsLoading && accounts.length === 0 ? "Memuat akun..." : "Pilih akun"}
@@ -2004,37 +1974,37 @@ function TransactionFormDialog({ open, onClose, initialData, onSuccess, addToast
             )}
           </div>
           <label className="flex flex-col gap-2 text-sm">
-            <span className="text-xs font-semibold uppercase tracking-wide text-white/60">Judul</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted">Judul</span>
             <input
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              className="rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+              className="rounded-xl border border-border bg-surface-alt px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
             />
           </label>
           <label className="flex flex-col gap-2 text-sm">
-            <span className="text-xs font-semibold uppercase tracking-wide text-white/60">Catatan</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted">Catatan</span>
             <textarea
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
               rows={4}
-              className="rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+              className="rounded-xl border border-border bg-surface-alt px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
             />
           </label>
           <label className="flex flex-col gap-2 text-sm">
-            <span className="text-xs font-semibold uppercase tracking-wide text-white/60">URL Struk</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted">URL Struk</span>
             <input
               type="url"
               value={receiptUrl}
               onChange={(event) => setReceiptUrl(event.target.value)}
               placeholder="https://..."
-              className="rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+              className="rounded-xl border border-border bg-surface-alt px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
             />
           </label>
           <div className="flex justify-end gap-3 pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+              className="rounded-full border border-border bg-surface-alt/60 px-4 py-2 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
             >
               Batal
             </button>
@@ -2156,21 +2126,21 @@ function ImportCSVDialog({ open, onClose, categories, onImported, addToast }) {
     <Modal open={open} onClose={onClose} title="Import CSV">
       <div className="space-y-4">
         <label className="flex flex-col gap-2 text-sm">
-          <span className="text-xs font-semibold uppercase tracking-wide text-white/60">Pilih berkas CSV</span>
+          <span className="text-xs font-semibold uppercase tracking-wide text-muted">Pilih berkas CSV</span>
           <input
             type="file"
             accept=".csv"
             onChange={handleFile}
-            className="rounded-xl border border-dashed border-white/20 bg-white/5 px-3 py-3 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+            className="rounded-xl border border-dashed border-border bg-surface-alt/60 px-3 py-3 text-sm text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
           />
-          {fileName && <span className="text-xs text-white/50">Dipilih: {fileName}</span>}
+          {fileName && <span className="text-xs text-muted">Dipilih: {fileName}</span>}
         </label>
         {previewRows.length > 0 && (
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-white/60">Pratinjau (10 baris pertama)</p>
+          <div className="rounded-2xl border border-border bg-surface-alt/60 p-4">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">Pratinjau (10 baris pertama)</p>
             <div className="max-h-48 overflow-y-auto">
-              <table className="min-w-full text-xs text-white/70">
-                <thead className="sticky top-0 bg-white/10 text-left text-[11px] uppercase text-white/50">
+              <table className="min-w-full text-xs text-muted">
+                <thead className="sticky top-0 bg-surface-alt text-left text-[11px] uppercase text-muted">
                   <tr>
                     <th className="px-2 py-2">Tanggal</th>
                     <th className="px-2 py-2">Tipe</th>
@@ -2182,7 +2152,7 @@ function ImportCSVDialog({ open, onClose, categories, onImported, addToast }) {
                 </thead>
                 <tbody>
                   {previewRows.map((row, index) => (
-                    <tr key={index} className="border-b border-white/10">
+                    <tr key={index} className="border-b border-border">
                       <td className="px-2 py-1">{row.date}</td>
                       <td className="px-2 py-1">{TYPE_LABELS[row.type]}</td>
                       <td className="px-2 py-1">{row.category}</td>
@@ -2197,9 +2167,9 @@ function ImportCSVDialog({ open, onClose, categories, onImported, addToast }) {
           </div>
         )}
         {errors.length > 0 && (
-          <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-200">
+          <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-700 dark:text-amber-200">
             <p className="mb-2 font-semibold">Beberapa baris dilewati:</p>
-            <ul className="space-y-1 text-amber-100/80">
+            <ul className="space-y-1 text-amber-700 dark:text-amber-100/80">
               {errors.slice(0, 10).map((err, index) => (
                 <li key={index}>{err}</li>
               ))}
@@ -2207,7 +2177,7 @@ function ImportCSVDialog({ open, onClose, categories, onImported, addToast }) {
             </ul>
           </div>
         )}
-        <div className="flex items-center justify-between text-sm text-white/60">
+        <div className="flex items-center justify-between text-sm text-muted">
           <span>{validRows.length} baris siap diimport</span>
           {processing && <span>{progress} / {validRows.length}</span>}
         </div>
@@ -2215,7 +2185,7 @@ function ImportCSVDialog({ open, onClose, categories, onImported, addToast }) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
+            className="rounded-full border border-border bg-surface-alt/60 px-4 py-2 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring focus-visible:ring-brand/60"
           >
             Batal
           </button>

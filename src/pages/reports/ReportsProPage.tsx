@@ -262,47 +262,47 @@ function MultiSelect({
         type="button"
         ref={triggerRef}
         onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex h-11 w-full items-center justify-between rounded-2xl bg-slate-900/60 px-4 text-sm font-medium text-slate-200 ring-2 ring-slate-800 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        className="inline-flex h-11 w-full items-center justify-between rounded-2xl bg-surface-alt/60 px-4 text-sm font-medium text-text ring-2 ring-border transition hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
         aria-haspopup="listbox"
         aria-expanded={open}
       >
         <span className="truncate">{summaryLabel}</span>
-        <ChevronDown className="ml-3 h-4 w-4 text-slate-500" aria-hidden="true" />
+        <ChevronDown className="ml-3 h-4 w-4 text-muted" aria-hidden="true" />
       </button>
       {open && (
         <div
           ref={panelRef}
           role="listbox"
           aria-multiselectable="true"
-          className="absolute z-30 mt-3 w-full overflow-hidden rounded-3xl bg-slate-900/95 text-slate-200 shadow-2xl ring-1 ring-slate-800 backdrop-blur"
+          className="absolute z-30 mt-3 w-full overflow-hidden rounded-3xl bg-surface-alt/95 text-text shadow-2xl ring-1 ring-border backdrop-blur"
         >
           <div className="flex items-center justify-between px-4 pb-3 pt-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{title}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</p>
             <button
               type="button"
               onClick={() => onChange([])}
-              className="rounded-full px-2 py-1 text-xs text-slate-400 transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              className="rounded-full px-2 py-1 text-xs text-muted transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             >
               Reset
             </button>
           </div>
           {showSearch && (
             <div className="px-4 pb-3">
-              <div className="flex items-center gap-2 rounded-2xl bg-slate-800/80 px-3">
-                <Search className="h-4 w-4 flex-shrink-0 text-slate-500" aria-hidden="true" />
+              <div className="flex items-center gap-2 rounded-2xl bg-surface-2/80 px-3">
+                <Search className="h-4 w-4 flex-shrink-0 text-muted" aria-hidden="true" />
                 <input
                   type="search"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder={`Cari ${title.toLowerCase()}`}
-                  className="h-9 w-full bg-transparent text-sm text-slate-200 placeholder:text-slate-500 focus:outline-none"
+                  className="h-9 w-full bg-transparent text-sm text-text placeholder:text-muted focus:outline-none"
                 />
               </div>
             </div>
           )}
           <div className="max-h-[240px] overflow-y-auto px-2 pb-4">
             {filteredOptions.length === 0 && (
-              <p className="px-4 py-3 text-sm text-slate-400">Tidak ada data</p>
+              <p className="px-4 py-3 text-sm text-muted">Tidak ada data</p>
             )}
             {filteredOptions.map((option) => {
               const checked = selected.includes(option.id);
@@ -314,8 +314,8 @@ function MultiSelect({
                   className={clsx(
                     'flex w-full items-center justify-between rounded-2xl px-3 py-2 text-left text-sm transition',
                     checked
-                      ? 'bg-[var(--accent)]/15 text-slate-50'
-                      : 'text-slate-300 hover:bg-slate-800/80',
+                      ? 'bg-[var(--accent)]/15 text-text'
+                      : 'text-muted hover:bg-surface-2/80',
                   )}
                   role="option"
                   aria-selected={checked}
@@ -349,7 +349,7 @@ function ReportTabs({
   ];
   return (
     <div
-      className="flex w-full flex-nowrap gap-2 overflow-x-auto pb-2 [scrollbar-width:thin] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-700/70"
+      className="flex w-full flex-nowrap gap-2 overflow-x-auto pb-2 [scrollbar-width:thin] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border/70"
       role="tablist"
     >
       {tabs.map((tab) => (
@@ -361,7 +361,7 @@ function ReportTabs({
             'whitespace-nowrap rounded-2xl px-4 py-2 text-sm font-semibold transition',
             value === tab.id
               ? 'bg-[var(--accent)] text-white shadow'
-              : 'bg-slate-900/60 text-slate-300 hover:bg-slate-900',
+              : 'bg-surface-alt/60 text-muted hover:bg-surface-alt',
           )}
           role="tab"
           aria-selected={value === tab.id}
@@ -376,10 +376,10 @@ function ReportTabs({
 function TrendTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-lg border border-white/10 bg-white/95 px-3 py-2 text-xs text-text shadow-lg dark:bg-slate-900/90">
+    <div className="rounded-lg border border-border bg-white/95 px-3 py-2 text-xs text-text shadow-lg dark:bg-surface-alt/90">
       <div className="font-medium text-text">{label}</div>
       {payload.map((item: any) => (
-        <div key={item.dataKey} className="text-slate-600 dark:text-slate-200">
+        <div key={item.dataKey} className="text-muted dark:text-text">
           {item.name}: {formatCurrency(item.value ?? 0)}
         </div>
       ))}
@@ -552,45 +552,45 @@ export default function ReportsProPage() {
     {
       label: 'Income',
       value: formatCurrency(reportData.summary.total_income),
-      tone: 'text-emerald-400',
+      tone: 'text-emerald-700 dark:text-emerald-400',
     },
     {
       label: 'Expense',
       value: formatCurrency(reportData.summary.total_expense),
-      tone: 'text-rose-400',
+      tone: 'text-rose-700 dark:text-rose-400',
     },
     {
       label: 'Net',
       value: formatCurrency(reportData.summary.net),
-      tone: reportData.summary.net >= 0 ? 'text-emerald-400' : 'text-rose-400',
+      tone: reportData.summary.net >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400',
     },
     {
       label: 'Savings Rate',
       value: formatPercent(reportData.summary.savings_rate),
-      tone: 'text-slate-100',
+      tone: 'text-text',
     },
     {
       label: 'Avg Daily Expense',
       value: formatCurrency(reportData.summary.avg_daily_expense),
-      tone: 'text-slate-100',
+      tone: 'text-text',
     },
     {
       label: 'Largest Expense',
       value: formatCurrency(reportData.summary.largest_expense_amount),
       helper: reportData.summary.largest_expense_date || '-',
-      tone: 'text-slate-100',
+      tone: 'text-text',
     },
     {
       label: 'Top Category Share',
       value: `${reportData.summary.top_category_name || '-'} (${formatPercent(
         reportData.summary.top_category_share,
       )})`,
-      tone: 'text-slate-100',
+      tone: 'text-text',
     },
     {
       label: 'Cashflow Volatility',
       value: formatCurrency(reportData.summary.cashflow_volatility),
-      tone: 'text-slate-100',
+      tone: 'text-text',
     },
   ];
 
@@ -632,7 +632,7 @@ export default function ReportsProPage() {
     transactionsQuery.error || categoriesQuery.error || accountsQuery.error;
 
   return (
-    <Page className="flex h-full min-h-0 flex-col">
+    <Page className="flex min-w-0 flex-col">
       <PageHeader title="Reports Pro" description="Analisis detail cashflow dan breakdown laporan." />
 
       <section className="flex min-h-0 flex-1 flex-col gap-6">
@@ -647,31 +647,31 @@ export default function ReportsProPage() {
                     <button
                       type="button"
                       onClick={() => setExportMenuOpen((prev) => !prev)}
-                      className="inline-flex h-11 w-full items-center justify-between gap-2 rounded-2xl bg-slate-900/60 px-4 text-sm font-semibold text-slate-200 ring-2 ring-slate-800 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:w-auto"
+                      className="inline-flex h-11 w-full items-center justify-between gap-2 rounded-2xl bg-surface-alt/60 px-4 text-sm font-semibold text-text ring-2 ring-border transition hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:w-auto"
                       aria-haspopup="menu"
                       aria-expanded={exportMenuOpen}
                     >
                       <span className="flex items-center gap-2">
-                        <ChevronDown className="h-4 w-4 text-slate-400" />
+                        <ChevronDown className="h-4 w-4 text-muted" />
                         {exportMode === 'zip'
                           ? 'Export (ZIP of CSVs)'
                           : 'Export Single CSV'}
                       </span>
                     </button>
                     {exportMenuOpen && (
-                      <div className="absolute right-0 z-30 mt-2 w-full rounded-2xl bg-slate-950/95 p-2 text-sm text-slate-200 shadow-2xl ring-1 ring-slate-800 sm:w-64">
+                      <div className="absolute right-0 z-30 mt-2 w-full rounded-2xl bg-surface/95 p-2 text-sm text-text shadow-2xl ring-1 ring-border sm:w-64">
                         <button
                           type="button"
                           onClick={() => setExportMode('zip')}
                           className={clsx(
                             'flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition',
                             exportMode === 'zip'
-                              ? 'bg-[var(--accent)]/15 text-white'
-                              : 'hover:bg-slate-900/80',
+                              ? 'bg-[var(--accent)]/15 text-text'
+                              : 'hover:bg-surface-alt/80',
                           )}
                         >
                           Export (ZIP of CSVs)
-                          <span className="text-xs text-slate-400">butuh JSZip</span>
+                          <span className="text-xs text-muted">butuh JSZip</span>
                         </button>
                         <button
                           type="button"
@@ -679,8 +679,8 @@ export default function ReportsProPage() {
                           className={clsx(
                             'mt-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition',
                             exportMode === 'single'
-                              ? 'bg-[var(--accent)]/15 text-white'
-                              : 'hover:bg-slate-900/80',
+                              ? 'bg-[var(--accent)]/15 text-text'
+                              : 'hover:bg-surface-alt/80',
                           )}
                         >
                           Export Single CSV (sections)
@@ -701,9 +701,9 @@ export default function ReportsProPage() {
               }
             />
             <CardBody>
-              <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr_1fr]">
-                <div className="space-y-2 rounded-2xl bg-slate-900/60 p-4 ring-1 ring-slate-800">
-                  <label className="text-xs font-semibold uppercase text-slate-400">
+              <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                <div className="space-y-2 rounded-2xl bg-surface-alt/60 p-4 ring-1 ring-border">
+                  <label className="text-xs font-semibold uppercase text-muted">
                     Periode
                   </label>
                   <div className="flex flex-wrap items-center gap-3">
@@ -718,7 +718,7 @@ export default function ReportsProPage() {
                         'inline-flex h-9 items-center gap-2 rounded-xl px-3 text-sm font-semibold transition',
                         filter.period.preset === 'month'
                           ? 'bg-[var(--accent)] text-white'
-                          : 'bg-slate-950/60 text-slate-300 hover:bg-slate-900/80',
+                          : 'bg-surface/60 text-muted hover:bg-surface-alt/80',
                       )}
                     >
                       <Calendar className="h-4 w-4" />
@@ -740,7 +740,7 @@ export default function ReportsProPage() {
                         'inline-flex h-9 items-center gap-2 rounded-xl px-3 text-sm font-semibold transition',
                         filter.period.preset === 'custom'
                           ? 'bg-[var(--accent)] text-white'
-                          : 'bg-slate-950/60 text-slate-300 hover:bg-slate-900/80',
+                          : 'bg-surface/60 text-muted hover:bg-surface-alt/80',
                       )}
                     >
                       Custom Range
@@ -760,7 +760,7 @@ export default function ReportsProPage() {
                           },
                         })
                       }
-                      className="h-11 w-full rounded-2xl bg-slate-950/60 px-4 text-sm text-slate-200 ring-1 ring-slate-800 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                      className="h-11 w-full rounded-2xl bg-surface/60 px-4 text-sm text-text ring-1 ring-border focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                     />
                   ) : (
                     <div className="flex flex-wrap gap-2">
@@ -777,7 +777,7 @@ export default function ReportsProPage() {
                             },
                           })
                         }
-                        className="h-11 flex-1 rounded-2xl bg-slate-950/60 px-4 text-sm text-slate-200 ring-1 ring-slate-800 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                        className="h-11 min-w-0 flex-1 rounded-2xl bg-surface/60 px-4 text-sm text-text ring-1 ring-border focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                       />
                       <input
                         type="date"
@@ -792,13 +792,13 @@ export default function ReportsProPage() {
                             },
                           })
                         }
-                        className="h-11 flex-1 rounded-2xl bg-slate-950/60 px-4 text-sm text-slate-200 ring-1 ring-slate-800 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                        className="h-11 min-w-0 flex-1 rounded-2xl bg-surface/60 px-4 text-sm text-text ring-1 ring-border focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                       />
                     </div>
                   )}
                 </div>
-                <div className="space-y-4 rounded-2xl bg-slate-900/60 p-4 ring-1 ring-slate-800">
-                  <label className="text-xs font-semibold uppercase text-slate-400">
+                <div className="space-y-4 rounded-2xl bg-surface-alt/60 p-4 ring-1 ring-border">
+                  <label className="text-xs font-semibold uppercase text-muted">
                     Akun
                   </label>
                   <MultiSelect
@@ -809,7 +809,7 @@ export default function ReportsProPage() {
                     title="Akun"
                     showSearch
                   />
-                  <label className="text-xs font-semibold uppercase text-slate-400">
+                  <label className="text-xs font-semibold uppercase text-muted">
                     Kategori
                   </label>
                   <MultiSelect
@@ -827,71 +827,71 @@ export default function ReportsProPage() {
                     renderPrefix={(option) => <CategoryDot color={option.color ?? undefined} />}
                   />
                   {hasSubcategories && (
-                    <label className="flex items-center gap-3 text-sm text-slate-300">
+                    <label className="flex items-center gap-3 text-sm text-muted">
                       <input
                         type="checkbox"
                         checked={filter.includeSubcategories}
                         onChange={(event) =>
                           handleFilterChange({ includeSubcategories: event.target.checked })
                         }
-                        className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                        className="h-4 w-4 rounded border-border bg-surface text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                       />
                       Sertakan subkategori
                     </label>
                   )}
                 </div>
-                <div className="space-y-4 rounded-2xl bg-slate-900/60 p-4 ring-1 ring-slate-800">
-                  <label className="text-xs font-semibold uppercase text-slate-400">
+                <div className="space-y-4 rounded-2xl bg-surface-alt/60 p-4 ring-1 ring-border">
+                  <label className="text-xs font-semibold uppercase text-muted">
                     Toggles
                   </label>
-                  <label className="flex items-center gap-3 text-sm text-slate-300">
+                  <label className="flex items-center gap-3 text-sm text-muted">
                     <input
                       type="checkbox"
                       checked={filter.includeTransfers}
                       onChange={(event) =>
                         handleFilterChange({ includeTransfers: event.target.checked })
                       }
-                      className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                      className="h-4 w-4 rounded border-border bg-surface text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     />
                     Include transfers
                   </label>
-                  <label className="flex items-center gap-3 text-sm text-slate-300">
+                  <label className="flex items-center gap-3 text-sm text-muted">
                     <input
                       type="checkbox"
                       checked={filter.includePending}
                       onChange={(event) =>
                         handleFilterChange({ includePending: event.target.checked })
                       }
-                      className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                      className="h-4 w-4 rounded border-border bg-surface text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     />
                     Include pending / uncleared
                   </label>
                   <div className="space-y-2">
-                    <label className="text-xs font-semibold uppercase text-slate-400">
+                    <label className="text-xs font-semibold uppercase text-muted">
                       Search
                     </label>
-                    <div className="flex items-center gap-2 rounded-2xl bg-slate-950/60 px-3 ring-1 ring-slate-800">
-                      <Search className="h-4 w-4 text-slate-500" />
+                    <div className="flex items-center gap-2 rounded-2xl bg-surface/60 px-3 ring-1 ring-border">
+                      <Search className="h-4 w-4 text-muted" />
                       <input
                         type="search"
                         value={filter.search}
                         onChange={(event) => handleFilterChange({ search: event.target.value })}
                         placeholder="Cari notes/kategori/akun"
-                        className="h-10 w-full bg-transparent text-sm text-slate-200 placeholder:text-slate-500 focus:outline-none"
+                        className="h-10 w-full bg-transparent text-sm text-text placeholder:text-muted focus:outline-none"
                       />
                     </div>
                   </div>
                 </div>
               </div>
-              <div className="rounded-2xl border border-slate-800 bg-slate-950/40 px-4 py-3 text-sm text-slate-300">
+              <div className="rounded-2xl border border-border bg-surface/40 px-4 py-3 text-sm text-muted">
                 Export akan berisi {exportPreview.transactions} transaksi, {exportPreview.categories}{' '}
                 kategori, dan {exportPreview.daily} baris harian.
-                <span className="ml-2 text-xs text-slate-500">
+                <span className="ml-2 text-xs text-muted">
                   Amount di CSV menggunakan angka positif; kolom type menunjukkan income/expense.
                 </span>
               </div>
               {error && (
-                <div className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-200 ring-1 ring-red-500/30">
+                <div className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-200 ring-1 ring-red-500/30">
                   Gagal memuat data. Coba refresh halaman.
                 </div>
               )}
@@ -901,17 +901,17 @@ export default function ReportsProPage() {
           <div className="grid gap-4 lg:grid-cols-4">
             {kpiCards.map((card) => (
               <Card key={card.label} className="flex flex-col gap-2 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
                   {card.label}
                 </p>
                 <p className={clsx('text-lg font-semibold', card.tone)}>{card.value}</p>
-                {card.helper && <p className="text-xs text-slate-400">{card.helper}</p>}
+                {card.helper && <p className="text-xs text-muted">{card.helper}</p>}
               </Card>
             ))}
           </div>
 
           {loading && (
-            <div className="flex items-center gap-2 text-sm text-slate-400">
+            <div className="flex items-center gap-2 text-sm text-muted">
               <Loader2 className="h-4 w-4 animate-spin" /> Memuat data report...
             </div>
           )}
@@ -927,43 +927,43 @@ export default function ReportsProPage() {
               </div>
             }
           />
-          <CardBody className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-24">
+          <CardBody className="flex min-w-0 min-h-0 flex-1 flex-col gap-6 pb-6">
             {activeTab === 'categories' && (
               <div className="space-y-4">
-                <div className="overflow-hidden rounded-3xl ring-1 ring-slate-800">
-                  <table className="min-w-full divide-y divide-slate-800 text-sm">
-                    <thead className="bg-slate-900">
+                <div className="overflow-x-auto rounded-3xl ring-1 ring-border">
+                  <table className="min-w-[560px] w-full divide-y divide-border text-sm">
+                    <thead className="bg-surface-alt">
                       <tr>
-                        <th className="px-4 py-3 text-left text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-left text-xs uppercase text-muted">
                           Category
                         </th>
-                        <th className="px-4 py-3 text-right text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-right text-xs uppercase text-muted">
                           Income
                         </th>
-                        <th className="px-4 py-3 text-right text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-right text-xs uppercase text-muted">
                           Expense
                         </th>
-                        <th className="px-4 py-3 text-right text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-right text-xs uppercase text-muted">
                           Avg
                         </th>
-                        <th className="px-4 py-3 text-right text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-right text-xs uppercase text-muted">
                           Count
                         </th>
-                        <th className="px-4 py-3 text-right text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-right text-xs uppercase text-muted">
                           Share
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800">
+                    <tbody className="divide-y divide-border">
                       {reportData.categories.length === 0 && (
                         <tr>
-                          <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
+                          <td colSpan={6} className="px-4 py-6 text-center text-muted">
                             Tidak ada data kategori pada rentang ini.
                           </td>
                         </tr>
                       )}
                       {reportData.categories.map((row) => (
-                        <tr key={row.category_id} className="hover:bg-slate-900/60">
+                        <tr key={row.category_id} className="hover:bg-surface-alt/60">
                           <td className="px-4 py-3">
                             <button
                               type="button"
@@ -972,27 +972,27 @@ export default function ReportsProPage() {
                                   focusedCategory === row.category_name ? null : row.category_name,
                                 )
                               }
-                              className="text-left text-sm font-semibold text-slate-200 hover:underline"
+                              className="text-left text-sm font-semibold text-text hover:underline"
                             >
                               {row.category_name}
                             </button>
                             {row.parent_category && (
-                              <p className="text-xs text-slate-500">Parent: {row.parent_category}</p>
+                              <p className="text-xs text-muted">Parent: {row.parent_category}</p>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-right text-emerald-300">
+                          <td className="px-4 py-3 text-right text-emerald-700 dark:text-emerald-300">
                             {formatCurrency(row.total_income)}
                           </td>
-                          <td className="px-4 py-3 text-right text-rose-300">
+                          <td className="px-4 py-3 text-right text-rose-700 dark:text-rose-300">
                             {formatCurrency(row.total_expense)}
                           </td>
-                          <td className="px-4 py-3 text-right text-slate-200">
+                          <td className="px-4 py-3 text-right text-text">
                             {formatCurrency(row.average_amount)}
                           </td>
-                          <td className="px-4 py-3 text-right text-slate-200">
+                          <td className="px-4 py-3 text-right text-text">
                             {row.transaction_count}
                           </td>
-                          <td className="px-4 py-3 text-right text-slate-200">
+                          <td className="px-4 py-3 text-right text-text">
                             {formatPercent(row.share_of_total_expense)}
                           </td>
                         </tr>
@@ -1001,28 +1001,28 @@ export default function ReportsProPage() {
                   </table>
                 </div>
                 {focusedCategory && categoryDetails && (
-                  <div className="rounded-3xl border border-slate-800 bg-slate-950/40 p-4">
-                    <h4 className="text-sm font-semibold text-slate-200">
+                  <div className="rounded-3xl border border-border bg-surface/40 p-4">
+                    <h4 className="text-sm font-semibold text-text">
                       Detail {focusedCategory}
                     </h4>
                     {categoryDetails.topTransactions.length === 0 ? (
-                      <p className="mt-2 text-sm text-slate-400">Belum ada transaksi.</p>
+                      <p className="mt-2 text-sm text-muted">Belum ada transaksi.</p>
                     ) : (
-                      <div className="mt-3 space-y-2 text-sm text-slate-300">
+                      <div className="mt-3 space-y-2 text-sm text-muted">
                         {categoryDetails.topTransactions.map((tx) => (
                           <div
                             key={tx.transaction_id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-900/60 px-3 py-2"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface-alt/60 px-3 py-2"
                           >
                             <div>
-                              <p className="font-semibold text-slate-200">
+                              <p className="font-semibold text-text">
                                 {tx.notes || 'Transaksi tanpa catatan'}
                               </p>
-                              <p className="text-xs text-slate-400">
+                              <p className="text-xs text-muted">
                                 {tx.date} • {tx.account_name}
                               </p>
                             </div>
-                            <div className="text-sm font-semibold text-rose-300">
+                            <div className="text-sm font-semibold text-rose-700 dark:text-rose-300">
                               {formatCurrency(tx.amount)}
                             </div>
                           </div>
@@ -1091,48 +1091,48 @@ export default function ReportsProPage() {
                   />
                 )}
 
-                <div className="overflow-hidden rounded-3xl ring-1 ring-slate-800">
-                  <table className="min-w-full divide-y divide-slate-800 text-sm">
-                    <thead className="bg-slate-900">
+                <div className="overflow-x-auto rounded-3xl ring-1 ring-border">
+                  <table className="min-w-[560px] w-full divide-y divide-border text-sm">
+                    <thead className="bg-surface-alt">
                       <tr>
-                        <th className="px-4 py-3 text-left text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-left text-xs uppercase text-muted">
                           Date
                         </th>
-                        <th className="px-4 py-3 text-right text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-right text-xs uppercase text-muted">
                           Income
                         </th>
-                        <th className="px-4 py-3 text-right text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-right text-xs uppercase text-muted">
                           Expense
                         </th>
-                        <th className="px-4 py-3 text-right text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-right text-xs uppercase text-muted">
                           Net
                         </th>
-                        <th className="px-4 py-3 text-right text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-right text-xs uppercase text-muted">
                           Cumulative
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800">
+                    <tbody className="divide-y divide-border">
                       {reportData.daily.length === 0 && (
                         <tr>
-                          <td colSpan={5} className="px-4 py-6 text-center text-slate-400">
+                          <td colSpan={5} className="px-4 py-6 text-center text-muted">
                             Tidak ada data harian pada rentang ini.
                           </td>
                         </tr>
                       )}
                       {reportData.daily.map((row) => (
-                        <tr key={row.date} className="hover:bg-slate-900/60">
-                          <td className="px-4 py-3 text-slate-200">{row.date}</td>
-                          <td className="px-4 py-3 text-right text-emerald-300">
+                        <tr key={row.date} className="hover:bg-surface-alt/60">
+                          <td className="px-4 py-3 text-text">{row.date}</td>
+                          <td className="px-4 py-3 text-right text-emerald-700 dark:text-emerald-300">
                             {formatCurrency(row.income)}
                           </td>
-                          <td className="px-4 py-3 text-right text-rose-300">
+                          <td className="px-4 py-3 text-right text-rose-700 dark:text-rose-300">
                             {formatCurrency(row.expense)}
                           </td>
-                          <td className="px-4 py-3 text-right text-slate-200">
+                          <td className="px-4 py-3 text-right text-text">
                             {formatCurrency(row.net)}
                           </td>
-                          <td className="px-4 py-3 text-right text-slate-200">
+                          <td className="px-4 py-3 text-right text-text">
                             {formatCurrency(row.cumulative_net)}
                           </td>
                         </tr>
@@ -1146,65 +1146,65 @@ export default function ReportsProPage() {
             {activeTab === 'transactions' && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-sm text-slate-400">
+                  <p className="text-sm text-muted">
                     {reportData.transactions.length} transaksi dalam report.
                   </p>
                   <button
                     type="button"
                     onClick={handleExportTransactions}
-                    className="inline-flex h-9 items-center gap-2 rounded-xl bg-slate-900/60 px-3 text-xs font-semibold text-slate-200 ring-1 ring-slate-800 transition hover:text-white"
+                    className="inline-flex h-9 items-center gap-2 rounded-xl bg-surface-alt/60 px-3 text-xs font-semibold text-text ring-1 ring-border transition hover:text-text"
                   >
                     <Download className="h-4 w-4" />
                     Export Raw Transactions CSV
                   </button>
                 </div>
-                <div className="overflow-hidden rounded-3xl ring-1 ring-slate-800">
-                  <table className="min-w-full divide-y divide-slate-800 text-sm">
-                    <thead className="bg-slate-900">
+                <div className="overflow-x-auto rounded-3xl ring-1 ring-border">
+                  <table className="min-w-[560px] w-full divide-y divide-border text-sm">
+                    <thead className="bg-surface-alt">
                       <tr>
-                        <th className="px-4 py-3 text-left text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-left text-xs uppercase text-muted">
                           Date
                         </th>
-                        <th className="px-4 py-3 text-left text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-left text-xs uppercase text-muted">
                           Account
                         </th>
-                        <th className="px-4 py-3 text-left text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-left text-xs uppercase text-muted">
                           Category
                         </th>
-                        <th className="px-4 py-3 text-right text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-right text-xs uppercase text-muted">
                           Amount
                         </th>
-                        <th className="px-4 py-3 text-left text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-left text-xs uppercase text-muted">
                           Type
                         </th>
-                        <th className="px-4 py-3 text-left text-xs uppercase text-slate-400">
+                        <th className="px-4 py-3 text-left text-xs uppercase text-muted">
                           Notes
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800">
+                    <tbody className="divide-y divide-border">
                       {pagedTransactions.length === 0 && (
                         <tr>
-                          <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
+                          <td colSpan={6} className="px-4 py-6 text-center text-muted">
                             Tidak ada transaksi pada rentang ini.
                           </td>
                         </tr>
                       )}
                       {pagedTransactions.map((row) => (
-                        <tr key={row.transaction_id} className="hover:bg-slate-900/60">
-                          <td className="px-4 py-3 text-slate-200">{row.date}</td>
-                          <td className="px-4 py-3 text-slate-200">{row.account_name}</td>
-                          <td className="px-4 py-3 text-slate-200">{row.category_name}</td>
+                        <tr key={row.transaction_id} className="hover:bg-surface-alt/60">
+                          <td className="px-4 py-3 text-text">{row.date}</td>
+                          <td className="px-4 py-3 text-text">{row.account_name}</td>
+                          <td className="px-4 py-3 text-text">{row.category_name}</td>
                           <td
                             className={clsx(
                               'px-4 py-3 text-right font-semibold',
-                              row.type === 'income' ? 'text-emerald-300' : 'text-rose-300',
+                              row.type === 'income' ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300',
                             )}
                           >
                             {formatCurrency(row.amount)}
                           </td>
-                          <td className="px-4 py-3 text-slate-200">{row.type}</td>
-                          <td className="px-4 py-3 text-slate-400">
+                          <td className="px-4 py-3 text-text">{row.type}</td>
+                          <td className="px-4 py-3 text-muted">
                             {row.notes || '-'}
                           </td>
                         </tr>
@@ -1212,7 +1212,7 @@ export default function ReportsProPage() {
                     </tbody>
                   </table>
                 </div>
-                <div className="flex items-center justify-between text-sm text-slate-400">
+                <div className="flex items-center justify-between text-sm text-muted">
                   <span>
                     Page {transactionPage} of {transactionPages}
                   </span>
@@ -1221,7 +1221,7 @@ export default function ReportsProPage() {
                       type="button"
                       onClick={() => setTransactionPage((prev) => Math.max(1, prev - 1))}
                       disabled={transactionPage === 1}
-                      className="rounded-xl bg-slate-900/60 px-3 py-1.5 text-xs text-slate-200 disabled:opacity-40"
+                      className="rounded-xl bg-surface-alt/60 px-3 py-1.5 text-xs text-text disabled:opacity-40"
                     >
                       Prev
                     </button>
@@ -1229,7 +1229,7 @@ export default function ReportsProPage() {
                       type="button"
                       onClick={() => setTransactionPage((prev) => Math.min(transactionPages, prev + 1))}
                       disabled={transactionPage === transactionPages}
-                      className="rounded-xl bg-slate-900/60 px-3 py-1.5 text-xs text-slate-200 disabled:opacity-40"
+                      className="rounded-xl bg-surface-alt/60 px-3 py-1.5 text-xs text-text disabled:opacity-40"
                     >
                       Next
                     </button>

@@ -653,7 +653,7 @@ function DataPageContent() {
               {TAB_LABELS[key]}
             </button>
           ))}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
             {activeTab === 'transactions' && (
               <>
                 <button
@@ -692,15 +692,15 @@ function DataPageContent() {
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 md:grid-cols-8 gap-3 items-center">
-          <div className="col-span-2 md:col-span-3">
+        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-8 gap-3 items-center">
+          <div className="col-span-1 sm:col-span-2 xl:col-span-3">
             <div className="flex h-[40px] items-center gap-2 rounded-xl border border-border bg-background px-3">
               <Search className="h-4 w-4 text-muted-foreground" />
               <input
                 value={filters[activeTab].q}
                 onChange={(event) => handleFilterChange(activeTab, 'q', event.target.value)}
                 placeholder="Cari..."
-                className="h-full flex-1 bg-transparent text-sm outline-none"
+                className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
               />
             </div>
           </div>
@@ -730,7 +730,7 @@ function DataPageContent() {
               />
             </>
           )}
-          <div className="col-span-2 md:col-span-2">
+          <div className="col-span-1 sm:col-span-2 xl:col-span-2">
             <select
               value={filters[activeTab].sort}
               onChange={(event) => handleFilterChange(activeTab, 'sort', event.target.value)}
@@ -743,7 +743,7 @@ function DataPageContent() {
               ))}
             </select>
           </div>
-          <div className="col-span-2 md:col-span-1 md:ml-auto">
+          <div className="col-span-1 xl:col-span-1">
             <select
               value={filters[activeTab].pageSize}
               onChange={(event) => handleFilterChange(activeTab, 'pageSize', Number(event.target.value))}

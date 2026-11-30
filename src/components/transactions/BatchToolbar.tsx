@@ -28,7 +28,7 @@ export default function BatchToolbar({
       )}
       aria-live="polite"
     >
-      <div className="pointer-events-auto flex w-full max-w-xl flex-col gap-3 rounded-3xl bg-slate-900/95 p-4 text-slate-200 shadow-2xl ring-1 ring-slate-800 backdrop-blur">
+      <div className="pointer-events-auto flex w-full max-w-xl flex-col gap-3 rounded-3xl bg-surface/95 p-4 text-text shadow-2xl ring-1 ring-border backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)]/10 px-3 py-1 text-sm font-semibold text-[var(--accent)]">
             {count} dipilih
@@ -36,7 +36,7 @@ export default function BatchToolbar({
           <button
             type="button"
             onClick={onClear}
-            className="text-sm font-medium text-slate-400 transition-colors hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="text-sm font-medium text-muted transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           >
             Batal
           </button>
@@ -46,7 +46,7 @@ export default function BatchToolbar({
             type="button"
             onClick={onChangeDate}
             disabled={updating}
-            className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-slate-800 px-4 text-sm font-semibold text-slate-200 transition hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
+            className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-surface-2 px-4 text-sm font-semibold text-text transition hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
           >
             {updating ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CalendarDays className="h-4 w-4" aria-hidden="true" />}
             Ganti Tanggal
@@ -55,7 +55,7 @@ export default function BatchToolbar({
             type="button"
             onClick={onChangeCategory}
             disabled={updating}
-            className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-slate-800 px-4 text-sm font-semibold text-slate-200 transition hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
+            className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-surface-2 px-4 text-sm font-semibold text-text transition hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
           >
             {updating ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Wand2 className="h-4 w-4" aria-hidden="true" />}
             Ganti Kategori
