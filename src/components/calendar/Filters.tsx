@@ -143,14 +143,14 @@ export default function Filters({
   const isDebtFilter = value.type === 'debt';
 
   return (
-    <section aria-label="Filter kalender" className="rounded-3xl border border-slate-800 bg-slate-950/70 p-4 shadow-sm">
+    <section aria-label="Filter kalender" className="rounded-3xl border border-border bg-surface-1/85 p-4 shadow-sm">
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="text-sm font-semibold text-slate-200">Filter</div>
+          <div className="text-sm font-semibold text-text">Filter</div>
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-slate-900 px-4 text-sm font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl border border-border bg-surface-alt px-4 text-sm font-semibold text-text transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             aria-label="Reset filter"
           >
             <RotateCcw className="h-4 w-4" /> Reset
@@ -158,11 +158,11 @@ export default function Filters({
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4">
           <div className="flex min-w-0 flex-col gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Tipe kalender</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted">Tipe kalender</span>
             <div className="relative">
               <div
                 ref={segmentedRef}
-                className="relative flex w-full justify-between gap-1 rounded-full bg-slate-800/60 px-2 py-1 ring-1 ring-slate-700/70 backdrop-blur-sm sm:px-1 sm:py-1"
+                className="relative flex w-full justify-between gap-1 rounded-full bg-surface-2/60 px-2 py-1 ring-1 ring-slate-700/70 backdrop-blur-sm sm:px-1 sm:py-1"
               >
                 <span
                   className="pointer-events-none absolute inset-y-1 left-0 z-0 rounded-full bg-[var(--accent)] shadow-md transition-[transform,width,opacity] duration-300 ease-in-out"
@@ -184,7 +184,7 @@ export default function Filters({
                         'relative z-10 flex flex-1 items-center justify-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]'
                         + (isActive
                           ? ' text-white drop-shadow-sm'
-                          : ' text-slate-300 hover:text-slate-100')
+                          : ' text-muted hover:text-text')
                       }
                       aria-pressed={isActive}
                     >
@@ -197,7 +197,7 @@ export default function Filters({
             </div>
           </div>
           <div className="flex min-w-0 flex-col gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Kategori</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted">Kategori</span>
             <Listbox
               value={value.categoryIds}
               onChange={handleCategoriesChange}
@@ -207,8 +207,8 @@ export default function Filters({
               <div className="relative">
                 <Listbox.Button
                   className={
-                    'flex h-11 w-full items-center justify-between rounded-2xl border border-slate-700 bg-slate-900 px-3 text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]'
-                    + (isDebtFilter ? ' cursor-not-allowed text-slate-500 opacity-60' : ' text-slate-200')
+                    'flex h-11 w-full items-center justify-between rounded-2xl border border-border bg-surface-alt px-3 text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]'
+                    + (isDebtFilter ? ' cursor-not-allowed text-muted opacity-60' : ' text-text')
                   }
                   aria-disabled={isDebtFilter}
                 >
@@ -223,7 +223,7 @@ export default function Filters({
                             ? selectedCategoryNames[0] ?? 'Kategori terpilih'
                             : `${selectedCategoryNames.length} kategori dipilih`}
                   </span>
-                  <ChevronDown className="ml-2 h-4 w-4 text-slate-400" aria-hidden="true" />
+                  <ChevronDown className="ml-2 h-4 w-4 text-muted" aria-hidden="true" />
                 </Listbox.Button>
                 <Transition
                   as={Fragment}
@@ -231,11 +231,11 @@ export default function Filters({
                   leaveFrom="opacity-100"
                   leaveTo="opacity-0"
                 >
-                  <Listbox.Options className="absolute z-20 mt-2 max-h-64 w-full overflow-auto rounded-2xl border border-slate-700 bg-slate-900 p-1 text-sm shadow-xl">
+                  <Listbox.Options className="absolute z-20 mt-2 max-h-64 w-full overflow-auto rounded-2xl border border-border bg-surface-alt p-1 text-sm shadow-xl">
                     <button
                       type="button"
                       onClick={() => handleCategoriesChange([])}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-slate-200 transition hover:bg-slate-800 hover:text-slate-100"
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-text transition hover:bg-surface-2 hover:text-text"
                     >
                       <span className="text-sm font-medium">Semua kategori</span>
                       {value.categoryIds.length === 0 ? (
@@ -243,9 +243,9 @@ export default function Filters({
                       ) : null}
                     </button>
                     {loadingCategories ? (
-                      <div className="px-3 py-2 text-sm text-slate-400">Memuat...</div>
+                      <div className="px-3 py-2 text-sm text-muted">Memuat...</div>
                     ) : sortedCategories.length === 0 ? (
-                      <div className="px-3 py-2 text-sm text-slate-400">Tidak ada kategori</div>
+                      <div className="px-3 py-2 text-sm text-muted">Tidak ada kategori</div>
                     ) : (
                       sortedCategories.map((category) => (
                         <Listbox.Option
@@ -253,7 +253,7 @@ export default function Filters({
                           value={category.id}
                           className={({ active }) =>
                             `flex cursor-pointer items-center justify-between rounded-xl px-3 py-2 ${
-                              active ? 'bg-slate-800 text-slate-100' : 'text-slate-200'
+                              active ? 'bg-surface-2 text-text' : 'text-text'
                             }`
                           }
                         >
@@ -274,13 +274,13 @@ export default function Filters({
             </Listbox>
           </div>
           <div className="flex min-w-0 flex-col gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Akun</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted">Akun</span>
             <Listbox value={value.accountId} onChange={handleAccountChange} disabled={isDebtFilter}>
               <div className="relative">
                 <Listbox.Button
                   className={
-                    'flex h-11 w-full items-center justify-between rounded-2xl border border-slate-700 bg-slate-900 px-3 text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]'
-                    + (isDebtFilter ? ' cursor-not-allowed text-slate-500 opacity-60' : ' text-slate-200')
+                    'flex h-11 w-full items-center justify-between rounded-2xl border border-border bg-surface-alt px-3 text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]'
+                    + (isDebtFilter ? ' cursor-not-allowed text-muted opacity-60' : ' text-text')
                   }
                   aria-disabled={isDebtFilter}
                 >
@@ -293,7 +293,7 @@ export default function Filters({
                           ? accounts.find((acc) => acc.id === value.accountId)?.name ?? 'Tidak ditemukan'
                           : 'Semua akun'}
                   </span>
-                  <ChevronDown className="ml-2 h-4 w-4 text-slate-400" aria-hidden="true" />
+                  <ChevronDown className="ml-2 h-4 w-4 text-muted" aria-hidden="true" />
                 </Listbox.Button>
                 <Transition
                   as={Fragment}
@@ -301,12 +301,12 @@ export default function Filters({
                   leaveFrom="opacity-100"
                   leaveTo="opacity-0"
                 >
-                  <Listbox.Options className="absolute z-20 mt-2 max-h-64 w-full overflow-auto rounded-2xl border border-slate-700 bg-slate-900 p-1 text-sm shadow-xl">
+                  <Listbox.Options className="absolute z-20 mt-2 max-h-64 w-full overflow-auto rounded-2xl border border-border bg-surface-alt p-1 text-sm shadow-xl">
                     <Listbox.Option
                       value={null}
                       className={({ active }) =>
                         `flex cursor-pointer items-center justify-between rounded-xl px-3 py-2 ${
-                          active ? 'bg-slate-800 text-slate-100' : 'text-slate-200'
+                          active ? 'bg-surface-2 text-text' : 'text-text'
                         }`
                       }
                     >
@@ -318,9 +318,9 @@ export default function Filters({
                       )}
                     </Listbox.Option>
                     {loadingAccounts ? (
-                      <div className="px-3 py-2 text-sm text-slate-400">Memuat...</div>
+                      <div className="px-3 py-2 text-sm text-muted">Memuat...</div>
                     ) : accounts.length === 0 ? (
-                      <div className="px-3 py-2 text-sm text-slate-400">Tidak ada akun</div>
+                      <div className="px-3 py-2 text-sm text-muted">Tidak ada akun</div>
                     ) : (
                       accounts.map((account) => (
                         <Listbox.Option
@@ -328,7 +328,7 @@ export default function Filters({
                           value={account.id}
                           className={({ active }) =>
                             `flex cursor-pointer items-center justify-between rounded-xl px-3 py-2 ${
-                              active ? 'bg-slate-800 text-slate-100' : 'text-slate-200'
+                              active ? 'bg-surface-2 text-text' : 'text-text'
                             }`
                           }
                         >
@@ -347,10 +347,10 @@ export default function Filters({
             </Listbox>
           </div>
           <div className="flex min-w-0 flex-col gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Rentang nominal (IDR)</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted">Rentang nominal (IDR)</span>
             <div className="grid grid-cols-2 gap-2">
               <label className="flex flex-col">
-                <span className="text-xs text-slate-400">Min</span>
+                <span className="text-xs text-muted">Min</span>
                 <input
                   type="number"
                   inputMode="numeric"
@@ -358,13 +358,13 @@ export default function Filters({
                   onChange={(event) => handleMinAmountChange(event.target.value)}
                   placeholder="0"
                   disabled={isDebtFilter}
-                  className={`mt-1 h-11 rounded-2xl border border-slate-700 bg-slate-900 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
-                    isDebtFilter ? 'cursor-not-allowed text-slate-500 opacity-60' : 'text-slate-200'
+                  className={`mt-1 h-11 rounded-2xl border border-border bg-surface-alt px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                    isDebtFilter ? 'cursor-not-allowed text-muted opacity-60' : 'text-text'
                   }`}
                 />
               </label>
               <label className="flex flex-col">
-                <span className="text-xs text-slate-400">Max</span>
+                <span className="text-xs text-muted">Max</span>
                 <input
                   type="number"
                   inputMode="numeric"
@@ -372,23 +372,23 @@ export default function Filters({
                   onChange={(event) => handleMaxAmountChange(event.target.value)}
                   placeholder="0"
                   disabled={isDebtFilter}
-                  className={`mt-1 h-11 rounded-2xl border border-slate-700 bg-slate-900 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
-                    isDebtFilter ? 'cursor-not-allowed text-slate-500 opacity-60' : 'text-slate-200'
+                  className={`mt-1 h-11 rounded-2xl border border-border bg-surface-alt px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                    isDebtFilter ? 'cursor-not-allowed text-muted opacity-60' : 'text-text'
                   }`}
                 />
               </label>
             </div>
           </div>
           <div className="flex min-w-0 flex-col gap-2 sm:col-span-2 lg:col-span-3 xl:col-span-4">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Pencarian</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted">Pencarian</span>
             <input
               type="search"
               value={value.search}
               onChange={(event) => handleSearchChange(event.target.value)}
               placeholder="Cari judul, catatan, atau merchant"
               disabled={isDebtFilter}
-              className={`h-11 rounded-2xl border border-slate-700 bg-slate-900 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
-                isDebtFilter ? 'cursor-not-allowed text-slate-500 opacity-60' : 'text-slate-200'
+              className={`h-11 rounded-2xl border border-border bg-surface-alt px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                isDebtFilter ? 'cursor-not-allowed text-muted opacity-60' : 'text-text'
               }`}
             />
           </div>
