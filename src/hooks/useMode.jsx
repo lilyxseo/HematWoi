@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import * as apiOnline from "../lib/api.online";
 import * as apiLocal from "../lib/api.local";
 
@@ -6,7 +6,7 @@ import { isSupabaseConfigured } from "../lib/supabase";
 
 const STORAGE_KEY = "hw:connectionMode";
 
-const ModeContext = createContext(null);
+import { ModeContext } from "../context/ModeContext";
 
 export function ModeProvider({ children }) {
   const [mode, setStoredMode] = useState(() => {
@@ -56,8 +56,4 @@ export function useMode() {
   return ctx;
 }
 
-// Optional access lets legacy standalone DataProvider tests keep their own state.
-// eslint-disable-next-line react-refresh/only-export-components
-export function useOptionalMode() {
-  return useContext(ModeContext);
-}
+export { useOptionalMode } from "../context/ModeContext";

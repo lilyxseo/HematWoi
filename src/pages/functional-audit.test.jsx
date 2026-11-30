@@ -15,7 +15,7 @@ describe("UI functional audit regressions", () => {
     render(<ChallengeCreatorModal open initial={initial} onSave={onSave} onClose={() => {}} />);
     fireEvent.change(screen.getByLabelText("Judul"), { target: { value: "After" } });
     fireEvent.click(screen.getByRole("button", { name: "Simpan Tantangan" }));
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ id: "existing", title: "After", startDate: initial.startDate }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ id: "existing", title: "After", startDate: new Date(initial.startDate).toISOString() }));
   });
   it("preserves quoted CSV cells and rejects invalid amounts", () => {
     const { rows } = parseCSV('date,amount,note\n2026-11-01,-1234,"Makan, minum"\n2026-11-02,100xyz,invalid');

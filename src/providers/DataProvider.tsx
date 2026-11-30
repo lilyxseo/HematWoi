@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { CloudRepo } from '../repo/CloudRepo';
 import { LocalRepo } from '../repo/LocalRepo';
 import { IRepo } from '../interfaces/IRepo';
-import { useOptionalMode } from '../hooks/useMode';
+import { useOptionalMode } from '../context/ModeContext';
 
 const STORAGE_KEY = 'hw:connectionMode';
 
