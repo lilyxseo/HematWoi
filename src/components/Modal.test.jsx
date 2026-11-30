@@ -1,8 +1,10 @@
 /* @vitest-environment jsdom */
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import Modal from "./Modal";
+
+afterEach(() => cleanup());
 
 describe("Modal", () => {
   it("provides a labelled dialog and supports Escape", () => {
