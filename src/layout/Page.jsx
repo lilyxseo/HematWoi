@@ -8,7 +8,7 @@ export default function Page({
   children,
   className,
   maxWidthClassName = "max-w-5xl",
-  paddingClassName = "px-4",
+  paddingClassName = "px-2 sm:px-3",
 }) {
   return (
     <div

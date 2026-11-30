@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import * as apiOnline from "../lib/api.online";
 import * as apiLocal from "../lib/api.local";
 
@@ -33,17 +33,18 @@ export function ModeProvider({ children }) {
     }
   }, [mode]);
 
-  const setMode = (next) => setStoredMode((previous) => {
+  const setMode = useCallback((next) => setStoredMode((previous) => {
     if (!isSupabaseConfigured) return "local";
     const value = typeof next === "function" ? next(previous) : next;
     return value === "local" ? "local" : "online";
-  });
-  const toggle = () => setMode((m) => (m === "online" ? "local" : "online"));
+  }), []);
+  const toggle = useCallback(() => setMode((m) => (m === "online" ? "local" : "online")), [setMode]);
 
   const api = mode === "online" ? apiOnline : apiLocal;
+  const value = useMemo(() => ({ mode, setMode, toggle, api }), [mode, setMode, toggle, api]);
 
   return (
-    <ModeContext.Provider value={{ mode, setMode, toggle, api }}>
+    <ModeContext.Provider value={value}>
       {children}
     </ModeContext.Provider>
   );
@@ -53,4 +54,10 @@ export function useMode() {
   const ctx = useContext(ModeContext);
   if (!ctx) throw new Error("useMode must be used within ModeProvider");
   return ctx;
+}
+
+// Optional access lets legacy standalone DataProvider tests keep their own state.
+// eslint-disable-next-line react-refresh/only-export-components
+export function useOptionalMode() {
+  return useContext(ModeContext);
 }

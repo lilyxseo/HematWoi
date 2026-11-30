@@ -57,6 +57,37 @@ type SidebarMenuEntry = {
   category: string | null;
 };
 
+const FALLBACK_ROUTES = [
+  ['Beranda', '/', 'dashboard', 'Utama'],
+  ['Transaksi', '/transactions', 'list', 'Utama'],
+  ['Kalender', '/calendar', 'calendar', 'Utama'],
+  ['Akun', '/accounts', 'wallet', 'Keuangan'],
+  ['Anggaran', '/budgets', 'wallet', 'Keuangan'],
+  ['Simulasi Gajian', '/budgets/simulation/salary', 'calculator', 'Keuangan'],
+  ['Hutang', '/debts', 'wallet', 'Keuangan'],
+  ['Langganan', '/subscriptions', 'repeat', 'Keuangan'],
+  ['Target', '/goals', 'target', 'Rencana'],
+  ['Wishlist', '/wishlist', 'heart', 'Rencana'],
+  ['Tantangan', '/challenges', 'flag', 'Rencana'],
+  ['Laporan', '/reports', 'chart-bar', 'Analisis'],
+  ['Laporan Pro', '/reports/pro', 'chart-bar', 'Analisis'],
+  ['Kesehatan Keuangan', '/financial-health', 'heart', 'Analisis'],
+  ['Kategori', '/categories', 'tag', 'Pengelolaan'],
+  ['Data', '/data', 'database', 'Pengelolaan'],
+  ['Profil', '/profile', 'user', 'Pengelolaan'],
+  ['Pengaturan', '/settings', 'settings', 'Pengelolaan'],
+] as const;
+
+function fallbackMenu(authenticated: boolean): SidebarMenuEntry[] {
+  const guestPaths = new Set(['/', '/transactions', '/challenges', '/settings', '/profile']);
+  return FALLBACK_ROUTES.filter(([, route]) => authenticated || guestPaths.has(route)).map(
+    ([title, route, icon_name, category], position) => ({
+      id: `fallback:${route}`, title, route, icon_name, category, position,
+      access_level: guestPaths.has(route) ? 'public' : 'user',
+    }),
+  );
+}
+
 const MENU_STORAGE_PREFIX = "hw:sidebar-menu:";
 
 function getMenuStorageKey(role: 'guest' | 'user' | 'admin') {
@@ -164,8 +195,8 @@ export default function Sidebar({
     let cancelled = false;
 
     const loadMenuItems = async () => {
+      let role: 'guest' | 'user' | 'admin' = sessionUser ? 'user' : 'guest';
       try {
-        let role: 'guest' | 'user' | 'admin' = 'guest';
         if (sessionUser) {
           const { data: profile, error: profileError } = await supabase
             .from('user_profiles')
@@ -266,7 +297,7 @@ export default function Sidebar({
         saveCachedMenu(role, normalized);
       } catch (error) {
         if (!cancelled) {
-          setMenuItems([]);
+          setMenuItems(loadCachedMenu(role) ?? fallbackMenu(Boolean(sessionUser)));
         }
       } finally {
         if (!cancelled) {

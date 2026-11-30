@@ -4,7 +4,7 @@ export default function Card({ className = "", children }) {
   return (
     <div
       className={clsx(
-        "card relative isolate overflow-hidden text-sm text-text",
+        "card relative min-w-0 text-sm text-text",
         className
       )}
     >
@@ -38,13 +38,13 @@ export function CardHeader({
           </p>
         )}
       </div>
-      {actions && <div className="flex-shrink-0">{actions}</div>}
+      {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
 
 export function CardBody({ className = "", children }) {
-  return <div className={clsx("space-y-3", className)}>{children}</div>;
+  return <div className={clsx("min-w-0 space-y-3", className)}>{children}</div>;
 }
 
 export function CardFooter({ className = "", children }) {

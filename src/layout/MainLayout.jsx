@@ -31,7 +31,7 @@ export default function MainLayout({
         <main
           id="main"
           tabIndex={-1}
-          className="flex-1 min-w-0 overflow-y-auto focus:outline-none"
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain focus:outline-none"
         >
           {children}
         </main>

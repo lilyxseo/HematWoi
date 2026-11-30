@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, LogIn, LogOut, Menu, Settings, UserRound } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, LogIn, LogOut, Menu, Settings, UserRound } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { usePrivacyMode } from "../context/PrivacyContext";
@@ -15,7 +15,7 @@ function getDisplayName(user) {
   return "Pengguna";
 }
 
-export default function AppTopbar() {
+export default function AppTopbar({ focusedForm = false }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [user, setUser] = useState(null);
   const dropdownRef = useRef(null);
@@ -94,17 +94,18 @@ export default function AppTopbar() {
 
   return (
     <header className="sticky top-0 z-[65] border-b border-border/70 bg-surface-1/80 backdrop-blur">
-      <div className="mx-auto flex h-16 w-full max-w-[1280px] items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 w-full min-w-0 max-w-[1440px] items-center justify-between gap-2 px-3 sm:px-4 lg:px-6">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => {
-              window.dispatchEvent(new Event("hw:open-sidebar"));
+              if (focusedForm) navigate("/transactions");
+              else window.dispatchEvent(new Event("hw:open-sidebar"));
             }}
             className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-border/70 bg-surface-1 text-text shadow-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95 lg:hidden"
-            aria-label="Buka navigasi"
+            aria-label={focusedForm ? "Kembali ke transaksi" : "Buka navigasi"}
           >
-            <Menu className="h-5 w-5" />
+            {focusedForm ? <ArrowLeft className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
           </button>
           <Link to="/" className="rounded-md text-base font-semibold text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" aria-label="Kembali ke Dashboard">HematWoi</Link>
         </div>
