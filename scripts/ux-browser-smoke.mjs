@@ -176,8 +176,12 @@ try {
   });
   await action("report detail tabs", async () => {
     await p.goto(origin + "/reports/pro"); await heading(p, "Reports Pro");
-    await p.getByRole("button", { name: "Daily / Weekly Trends" }).click();
-    await p.getByRole("button", { name: "Category Breakdown" }).click();
+    const trends = p.getByRole("tab", { name: "Daily / Weekly Trends" });
+    await trends.click();
+    assert.equal(await trends.getAttribute("aria-selected"), "true");
+    const categories = p.getByRole("tab", { name: "Category Breakdown" });
+    await categories.click();
+    assert.equal(await categories.getAttribute("aria-selected"), "true");
   });
   await action("challenge create, edit, view, end using local fixture", async () => {
     await p.goto(origin + "/challenges"); await heading(p, "Tantangan");
