@@ -648,7 +648,7 @@ export default function Debts() {
       return;
     }
 
-    const rawAccountId = input.accountId ? String(input.accountId) : '';
+    const rawAccountId = input.includeTransaction && input.accountId ? String(input.accountId) : '';
     const accountId = rawAccountId ? rawAccountId : null;
     const wantsTransaction = Boolean(input.includeTransaction);
     if (wantsTransaction && !accountId) {
@@ -715,7 +715,7 @@ export default function Debts() {
         setDebts((prev) => prev.map((item) => (item.id === resolvedDebt.id ? resolvedDebt : item)));
       }
       setPaymentList((prev) => [result.payment, ...prev.filter((payment) => payment.id !== tempId)]);
-      addToast('Pembayaran berhasil dicatat', 'success');
+      addToast(includeTransaction ? 'Pembayaran dan transaksi berhasil dicatat; saldo akun diperbarui.' : 'Pembayaran tercatat tanpa transaksi baru; saldo akun tidak berubah.', 'success');
       await refreshData();
     } catch (error) {
       logError(error, 'add payment');
