@@ -54,7 +54,7 @@ function ToastItem({ toast, onDismiss }) {
       <div className="flex-1 text-sm">
         <div className="font-semibold">{content.title}</div>
         {content.body ? (
-          <div className="mt-1 text-xs opacity-85">{content.body}</div>
+          <div className="mt-1 text-xs opacity-80">{content.body}</div>
         ) : null}
       </div>
       <button
