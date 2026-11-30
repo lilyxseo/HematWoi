@@ -1212,8 +1212,8 @@ function AppShell({ prefs, setPrefs }) {
           to_account: saved.to_account ?? toAccountLabel,
         });
       } catch (e) {
-        alert("Gagal menambah transaksi: " + e.message);
-        return;
+        addToast("Gagal menambah transaksi: " + (e?.message || "Silakan coba lagi."), "error");
+        return false;
       }
     } else {
       pushRecord({
@@ -1234,6 +1234,7 @@ function AppShell({ prefs, setPrefs }) {
     }
 
     if (prefs.walletSound) playChaChing();
+    return true;
   };
 
   const updateTx = async (id, patch) => {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { isDuplicate } from "../lib/statement";
 
-export default function ImportPreview({ rows = [], txs = [], categories, rules = {}, onBack, onImport }) {
+export default function ImportPreview({ rows = [], txs = [], categories, rules = {}, onBack, onImport, busy = false }) {
   const [items, setItems] = useState([]);
   useEffect(() => {
     const init = rows.map((r) => {
@@ -37,7 +37,8 @@ export default function ImportPreview({ rows = [], txs = [], categories, rules =
   };
 
   const handleImport = () => {
-    const toImport = items.filter((i) => !i.duplicate);
+    if (busy) return;
+    const toImport = items.filter((i) => !i.duplicate).map(({ duplicate, remember, ...item }) => item);
     const newRules = {};
     items.forEach((i) => {
       if (i.remember && i.note) {
@@ -76,6 +77,8 @@ export default function ImportPreview({ rows = [], txs = [], categories, rules =
                 <td className="p-2">
                   <select
                     className="input"
+                    disabled={busy || r.duplicate}
+                    aria-label={`Kategori baris ${idx + 1}`}
                     value={r.category}
                     onChange={(e) => handleCatChange(idx, e.target.value)}
                   >
@@ -96,6 +99,8 @@ export default function ImportPreview({ rows = [], txs = [], categories, rules =
                 <td className="p-2 text-center">
                   <input
                     type="checkbox"
+                    disabled={busy || r.duplicate}
+                    aria-label={`Ingat kategori baris ${idx + 1}`}
                     checked={r.remember}
                     onChange={(e) => handleRemember(idx, e.target.checked)}
                   />
@@ -105,12 +110,12 @@ export default function ImportPreview({ rows = [], txs = [], categories, rules =
           </tbody>
         </table>
       </div>
-      <div className="flex justify-between">
-        <button className="btn" type="button" onClick={onBack}>
+      <div className="flex flex-wrap justify-between gap-2">
+        <button className="btn" type="button" disabled={busy} onClick={onBack}>
           Kembali
         </button>
-        <button className="btn btn-primary" type="button" onClick={handleImport}>
-          Import
+        <button className="btn btn-primary" type="button" disabled={busy || !items.some(i => !i.duplicate)} onClick={handleImport}>
+          {busy ? "Mengimpor…" : `Impor ${items.filter(i => !i.duplicate).length} transaksi`}
         </button>
       </div>
     </div>

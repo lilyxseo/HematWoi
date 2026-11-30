@@ -39,7 +39,7 @@ export default function ImportMappingForm({ headers = [], mapping, setMapping, o
           </select>
         </div>
       </div>
-      <div className="flex justify-between">
+      <div className="flex flex-wrap justify-between gap-2">
         <button className="btn" type="button" onClick={onBack}>
           Kembali
         </button>
@@ -47,7 +47,7 @@ export default function ImportMappingForm({ headers = [], mapping, setMapping, o
           className="btn btn-primary"
           type="button"
           onClick={onNext}
-          disabled={!mapping.date || !mapping.amount || !mapping.note}
+          disabled={!mapping.date || !mapping.amount || mapping.date === mapping.amount || (mapping.note && [mapping.date, mapping.amount].includes(mapping.note))}
         >
           Lanjut
         </button>

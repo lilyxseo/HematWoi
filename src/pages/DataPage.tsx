@@ -937,7 +937,6 @@ function DataPageContent() {
         open={importOpen}
         onClose={() => setImportOpen(false)}
         onImported={() => {
-          setImportOpen(false);
           refreshCurrentTab();
         }}
         existingCategories={categories}

@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from 'react';
+import Modal from "../Modal";
 import { ArrowLeft, CheckCircle2, FileUp, Loader2, TriangleAlert, Upload } from 'lucide-react';
 import {
   parseCsv,
@@ -23,22 +24,6 @@ const PRESETS = {
   },
 };
 
-function ModalShell({ open, title, onClose, children }) {
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-6">
-      <div className="card flex h-full w-full max-w-4xl flex-col overflow-hidden p-0">
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border-subtle bg-surface px-6 py-4">
-          <h2 className="text-lg font-semibold text-text">{title}</h2>
-          <button type="button" onClick={onClose} className="btn btn-ghost btn-sm">
-            Tutup
-          </button>
-        </div>
-        <div className="drawer-body px-6 py-6">{children}</div>
-      </div>
-    </div>
-  );
-}
 
 function StatusBadge({ status }) {
   if (status === 'ok') {
@@ -126,6 +111,7 @@ export default function ImportModal({
       setError(err.message || 'Gagal membaca file');
     } finally {
       setLoading(false);
+      event.target.value = '';
     }
   };
 
@@ -167,7 +153,7 @@ export default function ImportModal({
   };
 
   const handleImport = async () => {
-    if (!preview) return;
+    if (!preview || importing || resultSummary) return;
     setImporting(true);
     setError('');
     try {
@@ -214,7 +200,7 @@ export default function ImportModal({
   };
 
   return (
-    <ModalShell open={open} title="Import CSV" onClose={onClose}>
+    <Modal open={open} title="Impor CSV" onClose={onClose} busy={importing || loading} maxWidthClassName="max-w-4xl">
       {step === 0 && (
         <div className="space-y-6">
           <div className="rounded-2xl border border-dashed border-border bg-card/70 p-8 text-center">
@@ -224,7 +210,7 @@ export default function ImportModal({
             </p>
             <label className="mt-4 inline-flex h-[44px] cursor-pointer items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm">
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Pilih File CSV'}
-              <input type="file" accept=".csv,text/csv" className="sr-only" onChange={handleFile} />
+              <input type="file" accept=".csv,text/csv" className="sr-only" onChange={handleFile} disabled={loading} />
             </label>
             {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
           </div>
@@ -300,7 +286,7 @@ export default function ImportModal({
         <div className="space-y-6">
           <div className="flex flex-col gap-2 rounded-2xl border bg-card/80 p-4 text-sm text-foreground">
             <div className="flex flex-wrap items-center gap-4">
-              <button type="button" className="inline-flex items-center gap-2 text-sm text-muted-foreground" onClick={() => setStep(1)}>
+              <button type="button" className="inline-flex items-center gap-2 text-sm text-muted-foreground" disabled={importing || Boolean(resultSummary)} onClick={() => setStep(1)}>
                 <ArrowLeft className="h-4 w-4" />
                 Ubah mapping
               </button>
@@ -386,14 +372,14 @@ export default function ImportModal({
               </div>
             )}
             <div className="flex items-center justify-end gap-3">
-              <button type="button" className="inline-flex items-center gap-2 text-sm text-muted-foreground" onClick={onClose}>
-                Batal
+              <button type="button" className="inline-flex items-center gap-2 text-sm text-muted-foreground" disabled={importing} onClick={onClose}>
+                {resultSummary ? "Selesai" : "Batal"}
               </button>
               <button
                 type="button"
                 className="inline-flex h-[44px] items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm disabled:opacity-50"
                 onClick={handleImport}
-                disabled={importing || !preview || !preview.valid.length}
+                disabled={importing || Boolean(resultSummary) || !preview || !preview.valid.length}
               >
                 {importing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
                 Import
@@ -402,7 +388,7 @@ export default function ImportModal({
           </div>
         </div>
       )}
-    </ModalShell>
+    </Modal>
   );
 }
 
