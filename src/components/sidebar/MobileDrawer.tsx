@@ -107,11 +107,14 @@ export default function MobileDrawer({
       <div
         ref={panelRef}
         role="dialog"
-        aria-modal="true"
+        aria-modal={open}
+        aria-hidden={!open}
+        inert={!open}
+        tabIndex={-1}
         aria-label={ariaLabel}
         className={clsx(
           "fixed left-0 top-0 z-[70] flex h-[100dvh] w-[84vw] max-w-[360px] flex-col overflow-y-auto overscroll-contain bg-surface-1 text-text shadow-2xl transition-transform duration-300",
-          open ? "translate-x-0" : "-translate-x-full"
+          open ? "translate-x-0" : "pointer-events-none -translate-x-full"
         )}
       >
         <div className="flex min-h-full flex-col pb-[env(safe-area-inset-bottom)]">{children}</div>
