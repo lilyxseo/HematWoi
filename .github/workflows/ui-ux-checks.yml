@@ -38,7 +38,7 @@ jobs:
         run: pnpm build
 
   browser-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
       VITE_SUPABASE_URL: https://ux-audit.supabase.invalid
