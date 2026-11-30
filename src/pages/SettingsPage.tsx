@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import PageHeader from '../layout/PageHeader';
 import SettingsGroup from '../components/settings/SettingsGroup';
 import Toggle from '../components/settings/Toggle';
@@ -14,6 +15,8 @@ export default function SettingsPage() {
   const repo = useRepo();
   const [prefs, setLocalPrefs] = useState(getPrefs());
   const [chatgptTesting, setChatgptTesting] = useState(false);
+  const [backupResult, setBackupResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [settingsFeedback, setSettingsFeedback] = useState('');
   const [chatgptResult, setChatgptResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const testChatgptConnection = async () => {
@@ -56,9 +59,14 @@ export default function SettingsPage() {
   const handleReset = () => {
     const p = resetPrefs();
     setLocalPrefs(p);
+    setSettingsFeedback('Pengaturan berhasil dipulihkan ke nilai awal.');
   };
 
-  const seed = () => repo.seedDummy && repo.seedDummy();
+  const seed = () => {
+    if (repo.seedDummy && window.confirm('Isi data contoh pada penyimpanan lokal? Cadangkan data penting terlebih dahulu.')) {
+      repo.seedDummy();
+    }
+  };
 
   const handleExport = () => {
     const data = localStorage.getItem('hw:localRepo') || '{}';
@@ -71,29 +79,39 @@ export default function SettingsPage() {
     URL.revokeObjectURL(url);
   };
 
-  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    file.text().then((text) => {
-      try {
-        localStorage.setItem('hw:localRepo', text);
-      } catch {
-        // ignore
+    setBackupResult(null);
+    try {
+      const text = await file.text();
+      const parsed: unknown = JSON.parse(text);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).length === 0) {
+        throw new Error('Berkas JSON kosong atau tidak sesuai.');
       }
-    });
+      if (!window.confirm('Impor akan mengganti data penyimpanan lokal. Data Supabase tidak diubah. Lanjutkan?')) return;
+      const previous = localStorage.getItem('hw:localRepo');
+      if (previous) localStorage.setItem('hw:localRepo:before-import', previous);
+      localStorage.setItem('hw:localRepo', text);
+      setBackupResult({ ok: true, message: 'Data lokal berhasil diimpor. Muat ulang halaman agar perubahan terlihat.' });
+    } catch (error) {
+      setBackupResult({ ok: false, message: error instanceof Error ? error.message : 'Gagal membaca file JSON.' });
+    } finally {
+      e.target.value = '';
+    }
   };
 
   return (
     <div className="p-4 space-y-6">
-      <PageHeader title="Settings" />
-      <SettingsGroup title="General UI">
+      <PageHeader title="Pengaturan" description="Sesuaikan tampilan, privasi, dan cara kerja aplikasi." />
+      <SettingsGroup title="Tampilan">
         <Toggle
-          label="Dark mode"
+          label="Mode gelap"
           checked={prefs.darkMode}
           onChange={(v) => setLocalPrefs({ ...prefs, darkMode: v })}
         />
         <Select
-          label="Density"
+          label="Kepadatan tampilan"
           value={prefs.density}
           options={[
             { value: 'compact', label: 'Compact' },
@@ -102,7 +120,7 @@ export default function SettingsPage() {
           onChange={(v) => setLocalPrefs({ ...prefs, density: v })}
         />
         <Select
-          label="Language"
+          label="Bahasa"
           value={prefs.language}
           options={[
             { value: 'id', label: 'Indonesia' },
@@ -111,21 +129,21 @@ export default function SettingsPage() {
           onChange={(v) => setLocalPrefs({ ...prefs, language: v })}
         />
       </SettingsGroup>
-      <SettingsGroup title="Gamification">
+      <SettingsGroup title="Gamifikasi">
         <Toggle
-          label="Avatar Leveling"
+          label="Level avatar"
           checked={prefs.avatarLeveling}
           onChange={(v) => setLocalPrefs({ ...prefs, avatarLeveling: v })}
         />
         <Toggle
-          label="Sound FX"
+          label="Efek suara"
           checked={prefs.soundFx}
           onChange={(v) => setLocalPrefs({ ...prefs, soundFx: v })}
         />
       </SettingsGroup>
-      <SettingsGroup title="Finance">
+      <SettingsGroup title="Keuangan">
         <Select
-          label="Currency"
+          label="Mata uang"
           value={prefs.currency}
           options={[
             { value: 'IDR', label: 'IDR' },
@@ -134,7 +152,7 @@ export default function SettingsPage() {
           onChange={(v) => setLocalPrefs({ ...prefs, currency: v })}
         />
         <Select
-          label="Digit format"
+          label="Format angka"
           value={prefs.digitFormat}
           options={[
             { value: 'comma', label: '1,000' },
@@ -143,14 +161,14 @@ export default function SettingsPage() {
           onChange={(v) => setLocalPrefs({ ...prefs, digitFormat: v })}
         />
         <NumberField
-          label="First day of week"
+          label="Hari pertama dalam minggu"
           value={prefs.firstDay}
           min={0}
           max={6}
           onChange={(v) => setLocalPrefs({ ...prefs, firstDay: v })}
         />
       </SettingsGroup>
-      <SettingsGroup title="Productivity">
+      <SettingsGroup title="Produktivitas">
         <div className="space-y-1">
           <Toggle
             label="Tetap di halaman tambah setelah simpan transaksi"
@@ -160,19 +178,19 @@ export default function SettingsPage() {
           <p className="text-xs text-muted">Memudahkan input banyak transaksi sekaligus</p>
         </div>
       </SettingsGroup>
-      <SettingsGroup title="Privacy">
+      <SettingsGroup title="Privasi">
         <Toggle
-          label="PIN lock"
+          label="Kunci PIN"
           checked={prefs.pinLock}
           onChange={(v) => setLocalPrefs({ ...prefs, pinLock: v })}
         />
         <Toggle
-          label="Incognito (hide amounts)"
+          label="Sembunyikan nominal"
           checked={prefs.incognito}
           onChange={(v) => setLocalPrefs({ ...prefs, incognito: v })}
         />
       </SettingsGroup>
-      <SettingsGroup title="Data Mode">
+      <SettingsGroup title="Mode data">
         <Select
           label="Mode"
           value={mode}
@@ -184,8 +202,8 @@ export default function SettingsPage() {
         />
         {mode === 'local' && (
           <DangerZone>
-            <button className="btn" onClick={seed} aria-label="Seed Dummy Data">
-              Seed Dummy Data
+            <button className="btn" onClick={seed} aria-label="Isi Data Contoh">
+              Isi Data Contoh
             </button>
           </DangerZone>
         )}
@@ -203,7 +221,14 @@ export default function SettingsPage() {
           )}
         </div>
       </SettingsGroup>
-      <SettingsGroup title="Backup">
+      {mode === 'online' ? (
+        <SettingsGroup title="Cadangan Data Cloud">
+          <p className="mb-3 text-sm text-muted">Cadangan transaksi dan data Supabase dikelola melalui halaman Data, bukan ekspor penyimpanan lokal.</p>
+          <Link to="/data" className="btn btn-primary inline-flex items-center">Buka halaman Data</Link>
+        </SettingsGroup>
+      ) : (
+        <SettingsGroup title="Cadangan Data Lokal">
+          <p className="mb-3 text-sm text-muted">Berkas ini hanya mencakup penyimpanan lokal di perangkat ini, bukan transaksi di Supabase.</p>
         <div className="flex flex-col sm:flex-row gap-2">
           <button className="btn" onClick={handleExport} aria-label="Export JSON">
             Export JSON
@@ -218,10 +243,20 @@ export default function SettingsPage() {
             />
           </label>
         </div>
-      </SettingsGroup>
-      <button className="btn" onClick={handleReset} aria-label="Reset preferences">
-        Reset to default
+          {backupResult && (
+            <div role={backupResult.ok ? 'status' : 'alert'} className={`mt-3 rounded-xl border p-3 text-sm ${backupResult.ok ? 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300' : 'border-rose-500/30 text-rose-700 dark:text-rose-300'}`}>
+              {backupResult.message}
+              {backupResult.ok && (
+                <button type="button" className="btn btn-secondary ml-2" onClick={() => window.location.reload()}>Muat Ulang</button>
+              )}
+            </div>
+          )}
+        </SettingsGroup>
+      )}
+      <button type="button" className="btn" onClick={handleReset} aria-label="Reset preferences">
+        Pulihkan Pengaturan Awal
       </button>
+      {settingsFeedback && <p role="status" className="text-sm text-muted">{settingsFeedback}</p>}
     </div>
   );
 }
