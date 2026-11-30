@@ -143,7 +143,7 @@ export default function Filters({
   const isDebtFilter = value.type === 'debt';
 
   return (
-    <section aria-label="Filter kalender" className="rounded-3xl border border-border bg-surface-1/85 p-4 shadow-sm">
+    <section aria-label="Filter kalender" className="rounded-3xl border border-border bg-surface-1/80 p-4 shadow-sm">
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-sm font-semibold text-text">Filter</div>
