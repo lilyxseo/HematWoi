@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, Eye, EyeOff, LogIn, LogOut, Menu, Settings, UserRound } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Eye, EyeOff, LogIn, LogOut, Menu, Settings, UserRound } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { usePrivacyMode } from "../context/PrivacyContext";
+import { useToast } from "../context/ToastContext";
 
 function getDisplayName(user) {
   if (!user) return "Masuk";
@@ -20,6 +21,7 @@ export default function AppTopbar() {
   const dropdownRef = useRef(null);
   const profileButtonRef = useRef(null);
   const navigate = useNavigate();
+  const { addToast } = useToast();
   const isAuthenticated = Boolean(user);
   const { isPrivacyMode, togglePrivacyMode } = usePrivacyMode();
 
@@ -82,10 +84,11 @@ export default function AppTopbar() {
   const handleSignOut = async () => {
     setProfileOpen(false);
     try {
-      await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
       navigate("/auth");
     } catch {
-      /* ignore sign-out errors */
+      addToast({ title: "Gagal keluar", message: "Silakan coba lagi." }, "error");
     }
   };
 
@@ -103,7 +106,7 @@ export default function AppTopbar() {
           >
             <Menu className="h-5 w-5" />
           </button>
-          <span className="text-base font-semibold text-text">HematWoi</span>
+          <Link to="/" className="rounded-md text-base font-semibold text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" aria-label="Kembali ke Dashboard">HematWoi</Link>
         </div>
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-2">
@@ -128,14 +131,6 @@ export default function AppTopbar() {
               </span>
             ) : null}
           </div>
-          <button
-            type="button"
-            className="relative inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-border/70 bg-surface-1 text-text transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95"
-            aria-label="Lihat notifikasi"
-          >
-            <Bell className="h-5 w-5" />
-            <span className="absolute right-2 top-2 inline-flex h-2 w-2 rounded-full bg-brand" />
-          </button>
           <div className="relative" ref={dropdownRef}>
             <button
               ref={profileButtonRef}
