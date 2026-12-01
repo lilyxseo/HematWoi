@@ -304,7 +304,7 @@ export default function DebtForm({ open, mode, initialData, submitting, onSubmit
     >
       <div
         ref={dialogRef}
-        className="flex max-h-[min(92vh,760px)] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-border/60 bg-surface-1/95 p-4 shadow-2xl backdrop-blur sm:p-6"
+        className="flex max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-border/60 bg-surface-1/95 p-4 shadow-2xl backdrop-blur sm:p-6"
       >
         <div className="flex flex-shrink-0 items-start justify-between gap-4">
           <div className="min-w-0">
@@ -323,8 +323,8 @@ export default function DebtForm({ open, mode, initialData, submitting, onSubmit
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 flex flex-1 flex-col overflow-hidden sm:mt-6">
-          <div className="grid flex-1 grid-cols-1 gap-4 overflow-y-auto pr-1 sm:grid-cols-2 sm:pr-2">
+        <form onSubmit={handleSubmit} className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-4 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2 sm:pr-2">
             <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-text" htmlFor="debt-type">
               Tipe
               <select
@@ -442,7 +442,7 @@ export default function DebtForm({ open, mode, initialData, submitting, onSubmit
             </label>
           </div>
 
-          <div className="mt-5 flex flex-col gap-3 sm:mt-6 sm:flex-row sm:justify-end sm:gap-4">
+          <div className="mt-3 flex shrink-0 flex-wrap gap-2 sm:flex-row sm:justify-end sm:gap-4">
             <button
               type="button"
               onClick={onClose}

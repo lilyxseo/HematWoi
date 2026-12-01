@@ -1,3 +1,4 @@
+import Modal from "../Modal.jsx";
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { SubscriptionRecord, CreateSubscriptionPayload } from '../../lib/api-subscriptions';
 import type { FilterOption } from './SubscriptionsFilterBar';
@@ -203,35 +204,25 @@ export default function SubscriptionForm({
   if (!open) return null;
 
   return (
-    <div
-      className="drawer-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="subscription-form-title"
-      onClick={onClose}
-    >
-      <div
-        className="drawer-panel w-full max-w-full sm:max-w-xl"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header className="drawer-header">
-          <div>
-            <h2 id="subscription-form-title" className="text-lg font-semibold text-text">
-              {title}
-            </h2>
-            <p className="text-xs text-muted">Atur detail langganan dan pengingat pembayaran.</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-2 text-text focus:outline-none focus:ring-2 focus:ring-primary/40"
-            aria-label="Tutup form langganan"
-          >
-            ×
-          </button>
-        </header>
-        <form className="flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit} noValidate>
-          <div className="drawer-body flex-1 min-h-0 overflow-y-auto">
+    <Modal open={open} title={title} onClose={onClose} busy={saving} maxWidthClassName="max-w-2xl" footer={<>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="h-11 rounded-2xl border border-border bg-surface-2 px-4 text-sm font-semibold text-text focus:outline-none focus:ring-2 focus:ring-primary/40"
+            >
+              Batal
+            </button>
+            <button
+              type="submit" form="subscription-form"
+              disabled={saving}
+              className="inline-flex h-11 items-center rounded-2xl border border-primary bg-primary px-6 text-sm font-semibold text-white shadow focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {saving ? 'Menyimpan…' : 'Simpan'}
+            </button>
+</>}>
+      <p className="mb-4 text-xs text-muted">Atur detail langganan dan pengingat pembayaran.</p>
+      <form id="subscription-form" onSubmit={handleSubmit} noValidate>
             <div className="grid gap-4">
               <div className="grid gap-2">
                 <label htmlFor="subscription-name" className="text-xs font-medium uppercase tracking-wide text-muted">
@@ -532,25 +523,7 @@ export default function SubscriptionForm({
               </div>
               {errors.submit && <p className="text-sm text-rose-500">{errors.submit}</p>}
             </div>
-          </div>
-          <footer className="drawer-footer">
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-11 rounded-2xl border border-border bg-surface-2 px-4 text-sm font-semibold text-text focus:outline-none focus:ring-2 focus:ring-primary/40"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex h-11 items-center rounded-2xl border border-primary bg-primary px-6 text-sm font-semibold text-white shadow focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-70"
-            >
-              {saving ? 'Menyimpan…' : 'Simpan'}
-            </button>
-          </footer>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Modal>
   );
 }

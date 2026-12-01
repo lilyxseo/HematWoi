@@ -76,23 +76,23 @@ export default function BudgetDetailDrawer({ budget, onClose, period }: BudgetDe
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-black/30"
+      className="fixed inset-0 z-[90] flex justify-end bg-black/30"
       role="dialog"
       aria-modal="true"
       onClick={onClose}
     >
       <div
-        className="relative h-full w-full max-w-md bg-surface-1 shadow-xl"
+        className="relative flex h-full min-h-0 w-full max-w-md flex-col bg-surface-1 shadow-xl"
         onClick={(event) => event.stopPropagation()}
       >
         <button
           type="button"
-          className="absolute right-4 top-4 rounded-full border border-border px-3 py-1 text-sm"
+          className="m-3 self-end shrink-0 rounded-full border border-border px-3 py-1 text-sm"
           onClick={onClose}
         >
           Tutup
         </button>
-        <div className="flex h-full flex-col gap-4 overflow-y-auto px-6 py-8">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6">
           <div>
             <h2 className="text-xl font-semibold">{budget.label}</h2>
             <p className="mt-1 text-sm text-muted">Periode {period}</p>

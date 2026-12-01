@@ -94,8 +94,15 @@ export default function AccountFormModal({
   const showFormError = formError && formError !== nameError ? formError : null;
 
   return (
-    <Modal open={open} title={title} onClose={onClose}>
-      <form onSubmit={handleSubmit} className="space-y-5">
+    <Modal open={open} title={title} onClose={onClose} busy={busy} footer={<div className="flex justify-end gap-2">
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>
+            Batal
+          </button>
+          <button type="submit" form="account-form" className="btn btn-primary" disabled={busy || !isNameValid}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : submitLabel}
+          </button>
+        </div>}>
+      <form id="account-form" onSubmit={handleSubmit} className="space-y-5">
         <Input
           label="Nama akun"
           value={name}
@@ -133,14 +140,6 @@ export default function AccountFormModal({
           maxLength={10}
         />
         {showFormError ? <p className="text-sm font-medium text-danger">{showFormError}</p> : null}
-        <div className="flex justify-end gap-2">
-          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>
-            Batal
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={busy || !isNameValid}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : submitLabel}
-          </button>
-        </div>
       </form>
     </Modal>
   );

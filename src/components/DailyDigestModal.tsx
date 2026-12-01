@@ -226,19 +226,19 @@ export default function DailyDigestModal({ open, data, loading, onClose }: Daily
       role="dialog"
       aria-modal="true"
       aria-labelledby="daily-digest-modal-title"
-      className="fixed inset-0 z-[95] flex items-center justify-center bg-black/55 px-4 py-8"
+      className="fixed inset-0 z-[95] flex items-center justify-center bg-black/55 px-3 py-4 sm:px-4 sm:py-6"
       onMouseDown={handleBackdropClick}
     >
       <div
         ref={containerRef}
-        className="relative w-full max-w-2xl overflow-hidden rounded-3xl border border-border-subtle bg-surface p-6 text-text shadow-2xl backdrop-blur-md md:p-8"
+        className="relative w-full max-w-2xl max-h-full overflow-y-auto overscroll-contain rounded-3xl border border-border-subtle bg-surface p-6 text-text shadow-2xl backdrop-blur-md md:p-8"
       >
         <button
           ref={closeButtonRef}
           type="button"
           onClick={onClose}
           aria-label="Tutup ringkasan harian"
-          className="absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-subtle text-muted transition hover:bg-border/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          className="sticky float-right right-0 top-0 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-subtle text-muted transition hover:bg-border/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
           ×
         </button>

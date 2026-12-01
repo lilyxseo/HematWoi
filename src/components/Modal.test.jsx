@@ -20,6 +20,15 @@ describe("Modal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("submits from a fixed footer outside the scrollable form", () => {
+    const submit = vi.fn(event => event.preventDefault());
+    render(<Modal open title="Edit" onClose={() => {}} footer={<button type="submit" form="test-form">Simpan</button>}>
+      <form id="test-form" onSubmit={submit}><input aria-label="Nama" /></form>
+    </Modal>);
+    fireEvent.click(screen.getByRole("button", {name:"Simpan"}));
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
   it("is absent when closed", () => {
     render(<Modal open={false} title="Tertutup" onClose={() => {}}>Isi</Modal>);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

@@ -1,3 +1,4 @@
+import Modal from "../../../components/Modal.jsx";
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type { ExpenseCategory } from '../../../lib/budgetApi';
 
@@ -19,8 +20,6 @@ interface WeeklyBudgetFormModalProps {
   onClose: () => void;
   onSubmit: (values: WeeklyBudgetFormValues) => Promise<void> | void;
 }
-
-const MODAL_CLASS = 'fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-10 backdrop-blur-sm';
 
 const ID_FORMATTER = new Intl.NumberFormat('id-ID');
 const DATE_FORMATTER = new Intl.DateTimeFormat('id-ID', { month: 'long', day: 'numeric' });
@@ -108,17 +107,6 @@ export default function WeeklyBudgetFormModal({
     }
   }, [open, initialValues]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
-
   const groupedCategories = useMemo(() => {
     const groups = new Map<string, ExpenseCategory[]>();
     const ungrouped: ExpenseCategory[] = [];
@@ -165,6 +153,7 @@ export default function WeeklyBudgetFormModal({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitting) return;
     const noteText = typeof values.notes === 'string' ? values.notes.trim() : '';
     const nextValues = { ...values, notes: noteText };
     const validation = validate(nextValues);
@@ -179,39 +168,32 @@ export default function WeeklyBudgetFormModal({
   if (!open) return null;
 
   return (
-    <div className={MODAL_CLASS} onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="w-full max-w-xl rounded-3xl border border-white/20 bg-gradient-to-b from-white/90 to-white/60 p-6 shadow-[0_40px_120px_-60px_rgba(15,23,42,0.65)] backdrop-blur dark:border-white/10 dark:from-zinc-950/80 dark:to-zinc-900/70"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">{title}</h2>
-            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-              Atur target mingguan agar pengeluaran tetap terkontrol.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/40 bg-white/70 text-zinc-500 shadow-sm transition hover:-translate-y-0.5 hover:bg-white dark:border-white/10 dark:bg-zinc-900/70 dark:text-zinc-300"
-            aria-label="Tutup"
-          >
-            ✕
-          </button>
-        </div>
-
-        <form className="mt-6 flex flex-col gap-5" onSubmit={handleSubmit}>
-          <div className="grid gap-4 md:grid-cols-2">
-            <label className="flex flex-col gap-2 text-sm font-medium text-zinc-600 dark:text-zinc-300">
+    <Modal open={open} title={title} onClose={onClose} busy={Boolean(submitting)} maxWidthClassName="max-w-2xl"
+      footer={<><button
+              type="button"
+              onClick={onClose} disabled={Boolean(submitting)}
+              className="inline-flex h-11 items-center justify-center rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-text shadow-sm transition hover:bg-border/60"
+            >
+              Batal
+            </button>
+            <button
+              type="submit" form="weekly-budget-form"
+              disabled={submitting}
+              className="inline-flex h-11 items-center justify-center rounded-xl bg-brand px-5 text-sm font-semibold text-brand-foreground shadow transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-ring)] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {submitting ? 'Menyimpan...' : 'Simpan'}
+            </button>
+          </>}>
+      <p className="mb-4 text-sm text-muted">Atur target mingguan agar pengeluaran tetap terkontrol.</p>
+        <form id="weekly-budget-form" className="flex min-w-0 flex-col gap-4" onSubmit={handleSubmit}>
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-zinc-600 dark:text-zinc-300">
               Minggu mulai
               <input
                 type="date"
                 value={values.week_start}
                 onChange={(event) => handleWeekChange(event.target.value)}
-                className="h-11 w-full rounded-2xl border border-border bg-surface px-4 text-sm text-text shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                className="h-11 w-full min-w-0 rounded-2xl border border-border bg-surface px-4 text-sm text-text shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                 required
               />
               {weekLabel ? (
@@ -220,13 +202,13 @@ export default function WeeklyBudgetFormModal({
               {errors.week_start ? <span className="text-xs font-medium text-rose-500">{errors.week_start}</span> : null}
             </label>
 
-            <label className="flex flex-col gap-2 text-sm font-medium text-zinc-600 dark:text-zinc-300">
+            <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-zinc-600 dark:text-zinc-300">
               Nama Budget
               <input
                 type="text"
                 value={values.name}
                 onChange={(event) => handleChange('name', event.target.value)}
-                className="h-11 w-full rounded-2xl border border-border bg-surface px-4 text-sm text-text shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                className="h-11 w-full min-w-0 rounded-2xl border border-border bg-surface px-4 text-sm text-text shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                 placeholder="Contoh: Makan Harian"
                 required
               />
@@ -234,9 +216,9 @@ export default function WeeklyBudgetFormModal({
             </label>
           </div>
 
-          <div className="flex flex-col gap-2 text-sm font-medium text-zinc-600 dark:text-zinc-300">
+          <div className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-zinc-600 dark:text-zinc-300">
             Kategori (bisa lebih dari satu)
-            <div className="max-h-52 overflow-auto rounded-2xl border border-border bg-surface/80 p-2">
+            <div className="max-h-40 sm:max-h-48 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-surface/80 p-2">
               <div className="flex flex-wrap gap-2">
                 {groupedCategories.ungrouped.map((category) => {
                   const active = values.category_ids.includes(category.id);
@@ -252,7 +234,7 @@ export default function WeeklyBudgetFormModal({
                             : [...prev.category_ids, category.id],
                         }));
                       }}
-                      className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                      className={`max-w-full break-words rounded-full px-3 py-1.5 text-xs font-medium transition ${
                         active
                           ? 'bg-brand/20 text-brand ring-1 ring-brand/40'
                           : 'bg-muted/20 text-muted-foreground hover:text-text'
@@ -282,7 +264,7 @@ export default function WeeklyBudgetFormModal({
                                   : [...prev.category_ids, category.id],
                               }));
                             }}
-                            className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                            className={`max-w-full break-words rounded-full px-3 py-1.5 text-xs font-medium transition ${
                               active
                                 ? 'bg-brand/20 text-brand ring-1 ring-brand/40'
                                 : 'bg-muted/20 text-muted-foreground hover:text-text'
@@ -301,7 +283,7 @@ export default function WeeklyBudgetFormModal({
           </div>
 
 
-          <label className="flex flex-col gap-2 text-sm font-medium text-zinc-600 dark:text-zinc-300">
+          <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-zinc-600 dark:text-zinc-300">
             Nominal
             <div className="relative">
               <input
@@ -309,7 +291,7 @@ export default function WeeklyBudgetFormModal({
                 inputMode="numeric"
                 value={amountInput}
                 onChange={(event) => handleAmountChange(event.target.value)}
-                className="h-11 w-full rounded-2xl border border-border bg-surface px-4 text-sm text-text shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                className="h-11 w-full min-w-0 rounded-2xl border border-border bg-surface px-4 text-sm text-text shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                 placeholder="0"
               />
               <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-xs font-semibold uppercase tracking-[0.18em] text-muted">
@@ -323,8 +305,8 @@ export default function WeeklyBudgetFormModal({
             <span>Aktifkan carryover ke minggu berikutnya</span>
             <button
               type="button"
-              onClick={() => handleChange('carryover_enabled', !values.carryover_enabled)}
-              className={`relative inline-flex h-6 w-12 cursor-pointer items-center rounded-full ${
+              role="switch" aria-checked={values.carryover_enabled} aria-label="Aktifkan carryover" onClick={() => handleChange('carryover_enabled', !values.carryover_enabled)}
+              className={`relative inline-flex h-6 w-12 shrink-0 cursor-pointer items-center rounded-full ${
                 values.carryover_enabled ? 'bg-brand/80' : 'bg-border/80'
               }`}
             >
@@ -336,7 +318,7 @@ export default function WeeklyBudgetFormModal({
             </button>
           </label>
 
-          <label className="flex flex-col gap-2 text-sm font-medium text-zinc-600 dark:text-zinc-300">
+          <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-zinc-600 dark:text-zinc-300">
             Catatan
             <textarea
               value={values.notes}
@@ -346,25 +328,7 @@ export default function WeeklyBudgetFormModal({
             />
           </label>
 
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex h-10 items-center justify-center rounded-2xl border border-border bg-surface px-4 text-sm font-semibold text-text shadow-sm transition hover:bg-border/60"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex h-10 items-center justify-center rounded-2xl bg-brand px-5 text-sm font-semibold text-brand-foreground shadow transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-ring)] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {submitting ? 'Menyimpan...' : 'Simpan'}
-            </button>
-          </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   );
 }
-

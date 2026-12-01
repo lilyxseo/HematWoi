@@ -1,3 +1,4 @@
+import Modal from "../Modal.jsx";
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type { WishlistCreatePayload, WishlistItem, WishlistStatus } from '../../lib/wishlistApi';
 import { WISHLIST_PRIORITY_LABELS } from '../../lib/wishlistPriority';
@@ -36,10 +37,10 @@ const STATUS_OPTIONS: { value: WishlistStatus; label: string }[] = [
 ];
 
 const INPUT_CLASS =
-  'h-11 w-full rounded-2xl border-none bg-slate-900/80 px-4 text-sm text-slate-100 ring-2 ring-slate-800 transition focus-visible:outline-none focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60';
+  'h-11 w-full rounded-2xl border-none bg-surface-alt px-4 text-sm text-text ring-2 ring-border transition focus-visible:outline-none focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60';
 
 const TEXTAREA_CLASS =
-  'w-full rounded-2xl border-none bg-slate-900/80 px-4 py-3 text-sm text-slate-100 ring-2 ring-slate-800 transition focus-visible:outline-none focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60';
+  'w-full rounded-2xl border-none bg-surface-alt px-4 py-3 text-sm text-text ring-2 ring-border transition focus-visible:outline-none focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60';
 
 export default function WishlistFormDialog({
   open,
@@ -167,28 +168,27 @@ export default function WishlistFormDialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 px-4 py-10 backdrop-blur">
-      <div className="relative w-full max-w-xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-950/95 shadow-[0_30px_80px_-40px_rgba(15,23,42,0.8)]">
-        <form onSubmit={handleSubmit} className="flex max-h-[85vh] flex-col">
-          <header className="flex items-start justify-between gap-3 border-b border-slate-800/70 bg-slate-950/80 px-6 py-4">
-            <div>
-              <h2 className="text-lg font-semibold text-slate-100">
-                {mode === 'create' ? 'Tambah Wishlist' : 'Edit Wishlist'}
-              </h2>
-              <p className="text-xs text-slate-400">Kelola item wishlist Anda dengan mudah.</p>
-            </div>
-            <button
+    <Modal open={open} title={mode === 'create' ? 'Tambah Wishlist' : 'Edit Wishlist'} onClose={onClose} busy={submitting} maxWidthClassName="max-w-2xl"
+      footer={<><button
               type="button"
               onClick={onClose}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-              aria-label="Tutup form wishlist"
+              className="inline-flex h-11 items-center justify-center rounded-2xl px-4 text-sm font-semibold text-muted transition hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              disabled={submitting}
             >
-              ✕
+              Batal
             </button>
-          </header>
-          <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+            <button
+              type="submit" form="wishlist-form"
+              className="inline-flex h-11 items-center justify-center rounded-2xl bg-brand px-5 text-sm font-semibold text-brand-foreground transition hover:bg-[var(--accent)]/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              disabled={submitting}
+            >
+              {submitting ? 'Menyimpan…' : mode === 'create' ? 'Tambah Wishlist' : 'Simpan Perubahan'}
+            </button>
+</>}>
+      <form id="wishlist-form" onSubmit={handleSubmit}>
+          <div className="min-w-0 space-y-4">
             <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-200" htmlFor="wishlist-title">
+              <label className="text-sm font-medium text-text" htmlFor="wishlist-title">
                 Judul*
               </label>
               <input
@@ -206,7 +206,7 @@ export default function WishlistFormDialog({
 
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-200" htmlFor="wishlist-price">
+                <label className="text-sm font-medium text-text" htmlFor="wishlist-price">
                   Perkiraan harga (Rp)
                 </label>
                 <input
@@ -223,7 +223,7 @@ export default function WishlistFormDialog({
                 {errors.estimated_price ? <p className="text-sm text-rose-300">{errors.estimated_price}</p> : null}
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-200" htmlFor="wishlist-priority">
+                <label className="text-sm font-medium text-text" htmlFor="wishlist-priority">
                   Prioritas
                 </label>
                 <select
@@ -246,7 +246,7 @@ export default function WishlistFormDialog({
 
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-200" htmlFor="wishlist-category">
+                <label className="text-sm font-medium text-text" htmlFor="wishlist-category">
                   Kategori
                 </label>
                 <select
@@ -266,7 +266,7 @@ export default function WishlistFormDialog({
                 {errors.category_id ? <p className="text-sm text-rose-300">{errors.category_id}</p> : null}
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-200" htmlFor="wishlist-status">
+                <label className="text-sm font-medium text-text" htmlFor="wishlist-status">
                   Status
                 </label>
                 <select
@@ -288,7 +288,7 @@ export default function WishlistFormDialog({
 
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-200" htmlFor="wishlist-store">
+                <label className="text-sm font-medium text-text" htmlFor="wishlist-store">
                   URL toko
                 </label>
                 <input
@@ -303,7 +303,7 @@ export default function WishlistFormDialog({
                 {errors.store_url ? <p className="text-sm text-rose-300">{errors.store_url}</p> : null}
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-200" htmlFor="wishlist-image">
+                <label className="text-sm font-medium text-text" htmlFor="wishlist-image">
                   URL gambar
                 </label>
                 <input
@@ -320,7 +320,7 @@ export default function WishlistFormDialog({
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-200" htmlFor="wishlist-note">
+              <label className="text-sm font-medium text-text" htmlFor="wishlist-note">
                 Catatan
               </label>
               <textarea
@@ -334,25 +334,7 @@ export default function WishlistFormDialog({
               />
             </div>
           </div>
-          <footer className="flex items-center justify-between gap-3 border-t border-slate-800/70 bg-slate-950/80 px-6 py-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex h-11 items-center justify-center rounded-2xl px-4 text-sm font-semibold text-slate-300 transition hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-              disabled={submitting}
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              className="inline-flex h-11 items-center justify-center rounded-2xl bg-[var(--accent)] px-5 text-sm font-semibold text-slate-950 transition hover:bg-[var(--accent)]/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-              disabled={submitting}
-            >
-              {submitting ? 'Menyimpan…' : mode === 'create' ? 'Tambah Wishlist' : 'Simpan Perubahan'}
-            </button>
-          </footer>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Modal>
   );
 }

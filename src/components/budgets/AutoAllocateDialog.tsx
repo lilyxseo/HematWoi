@@ -166,7 +166,7 @@ export default function AutoAllocateDialog({ open, onClose, period, budgets, onA
   };
 
   return (
-    <Modal open={open} title="Terapkan aturan anggaran" onClose={onClose}>
+    <Modal open={open} title="Terapkan aturan anggaran" onClose={onClose} maxWidthClassName="max-w-2xl">
       <div className="space-y-4">
         {loading ? (
           <p className="text-sm text-muted">Memuat aturan…</p>
