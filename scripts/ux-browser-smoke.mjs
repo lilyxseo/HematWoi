@@ -209,7 +209,7 @@ try {
   });
   await fixture.context.close();
   // Open actual dialogs, not merely their parent pages, at short desktop and mobile heights.
-  for (const config of [{width:1280,height:600,theme:"light"},{width:390,height:600,theme:"dark"}]) {
+  for (const config of [{width:1280,height:600,theme:"light"},{width:1366,height:641,theme:"dark"},{width:390,height:600,theme:"dark"}]) {
     const {page: modalPage,context: modalContext} = await newPage({...config, signedIn:true, modalFixture:true});
     const label = config.width + "x" + config.height;
     async function assertDialog(saveName) {
@@ -217,6 +217,10 @@ try {
       await dialog.waitFor({state:"visible"});
       const save = dialog.getByRole("button",{name:saveName,exact:true}).last();
       await save.waitFor({state:"visible"});
+      const panel = await dialog.boundingBox();
+      assert.ok(panel && panel.x >= -1 && panel.y >= -1 && panel.y+panel.height <= config.height+1 && panel.x+panel.width <= config.width+1, "Dialog clipped: "+JSON.stringify(panel));
+      const title = dialog.getByRole("heading").first();
+      if(await title.count()){ const header = await title.boundingBox(); assert.ok(header && header.y >= 0 && header.y+header.height <= config.height, "Dialog heading clipped"); }
       const box = await save.boundingBox();
       assert.ok(box && box.x >= -1 && box.y >= -1 && box.y + box.height <= config.height + 1 && box.x + box.width <= config.width + 1, "Save button clipped: " + JSON.stringify(box));
       assert.ok(await save.evaluate(el => {const r=el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}), "Save button covered");

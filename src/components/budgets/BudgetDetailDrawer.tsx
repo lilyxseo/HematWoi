@@ -76,7 +76,7 @@ export default function BudgetDetailDrawer({ budget, onClose, period }: BudgetDe
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-black/30"
+      className="fixed inset-0 z-[90] flex justify-end bg-black/30"
       role="dialog"
       aria-modal="true"
       onClick={onClose}
