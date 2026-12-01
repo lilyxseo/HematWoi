@@ -36,19 +36,24 @@ const result = { routes: [], actions: [], warnings: [], failures: [] };
 const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
 await mkdir("ux-audit-output", { recursive: true });
 
-function fixtures(theme) {
+function fixtures(theme, modalFixture = false) {
+  const week = new Date(date + "T00:00:00Z");
+  week.setUTCDate(week.getUTCDate() - (week.getUTCDay() + 6) % 7);
+  const weekStart = week.toISOString().slice(0,10);
+  const budget = { id: "eeeeeeee-eeee-4eee-aeee-eeeeeeeeeeee", user_id: userId, name: "Anggaran Uji", category_id: categoryId, amount_planned: 500000, planned_amount: 500000, carryover_enabled: false, notes: "Catatan uji", period_month: date.slice(0,7) + "-01", created_at: stamp, updated_at: stamp, category: { id: categoryId, name: "Makan", type: "expense" } };
   return {
+    ...(modalFixture ? { budgets: [budget], budgets_weekly: [{ ...budget, id: "ffffffff-ffff-4fff-afff-ffffffffffff", name: "Anggaran Mingguan Uji", week_start: weekStart }] } : {}),
     accounts: [{ id: accountId, user_id: userId, name: "Akun Uji", type: "bank", balance: 1250000, initial_balance: 1250000, created_at: stamp, updated_at: stamp }],
-    categories: [{ id: categoryId, user_id: userId, name: "Makan", type: "expense", color: "#16a34a", created_at: stamp, updated_at: stamp }],
+    categories: [{ id: categoryId, user_id: userId, name: "Makan", type: "expense", color: "#16a34a", created_at: stamp, updated_at: stamp }, ...(modalFixture ? Array.from({length: 45}, (_,i) => ({id: "audit-category-"+i, user_id: userId, name: "Kategori pengeluaran panjang "+i, type: "expense", group_name: "Kelompok "+Math.floor(i/10), created_at: stamp, updated_at: stamp })) : [])],
     transactions: [{ id: "dddddddd-dddd-4ddd-addd-dddddddddddd", user_id: userId, title: "Transaksi uji dengan nama panjang untuk memeriksa layout responsif", amount: 15000, type: "expense", date, account_id: accountId, category_id: categoryId, created_at: stamp, inserted_at: stamp, updated_at: stamp, deleted_at: null }],
     user_profiles: [{ id: userId, user_id: userId, role: "admin", is_active: true, full_name: "Pengguna Uji", username: "uxfixture", email: user.email, theme, currency: "IDR", locale: "id-ID", timezone: "Asia/Jakarta", updated_at: stamp }],
     app_sidebar_items: routes.filter(([path]) => !["/transactions/new","/transaction/add","/import"].includes(path)).map(([route,title], position) => ({ id: "menu-" + position, route, title, position, access_level: route === "/admin" ? "admin" : "user", is_enabled: true, category: "Menu", icon_name: "list" }))
   };
 }
 
-async function newPage({ width, theme, signedIn }) {
-  const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "Asia/Jakarta" });
-  const tables = fixtures(theme);
+async function newPage({ width, height = 900, theme, signedIn, modalFixture = false }) {
+  const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "Asia/Jakarta" });
+  const tables = fixtures(theme, modalFixture);
   await context.addInitScript(({ session, signedIn, theme, userId }) => {
     localStorage.setItem("hw:connectionMode", signedIn ? "online" : "local");
     localStorage.setItem("hw:mode", signedIn ? "online" : "local");
@@ -203,6 +208,64 @@ try {
     await p.getByRole("heading", { name: "Audit UI revisi" }).waitFor();
   });
   await fixture.context.close();
+  // Open actual dialogs, not merely their parent pages, at short desktop and mobile heights.
+  for (const config of [{width:1280,height:600,theme:"light"},{width:390,height:600,theme:"dark"}]) {
+    const {page: modalPage,context: modalContext} = await newPage({...config, signedIn:true, modalFixture:true});
+    const label = config.width + "x" + config.height;
+    async function assertDialog(saveName) {
+      const dialog = modalPage.getByRole("dialog").last();
+      await dialog.waitFor({state:"visible"});
+      const save = dialog.getByRole("button",{name:saveName,exact:true}).last();
+      await save.waitFor({state:"visible"});
+      const box = await save.boundingBox();
+      assert.ok(box && box.x >= -1 && box.y >= -1 && box.y + box.height <= config.height + 1 && box.x + box.width <= config.width + 1, "Save button clipped: " + JSON.stringify(box));
+      assert.ok(await save.evaluate(el => {const r=el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}), "Save button covered");
+      await modalPage.screenshot({path:"ux-audit-output/modal-"+label+"-"+String(saveName).replace(/[^a-z0-9]/gi,"-")+".png"});
+      return dialog;
+    }
+    await action("monthly budget edit modal "+label, async () => {
+      await modalPage.goto(origin+"/budgets"); await heading(modalPage,"Anggaran");
+      await modalPage.getByRole("button",{name:"Edit",exact:true}).first().click({timeout:12000});
+      const dialog = await assertDialog("Simpan anggaran");
+      const name = dialog.getByPlaceholder("Contoh: Kebutuhan Pokok");
+      assert.equal(await name.inputValue(),"Anggaran Uji");
+      await name.fill("Anggaran Uji revisi");
+      await dialog.locator("textarea").fill("Catatan responsif");
+      assert.equal(await dialog.locator("textarea").inputValue(),"Catatan responsif");
+      await assertDialog("Simpan anggaran");
+      await dialog.getByRole("button",{name:"Batal",exact:true}).click();
+      await dialog.waitFor({state:"hidden"});
+    });
+    await action("weekly budget edit modal "+label, async () => {
+      await modalPage.goto(origin+"/budgets"); await heading(modalPage,"Anggaran");
+      await modalPage.getByRole("button",{name:"Mingguan",exact:true}).click();
+      await modalPage.getByRole("button",{name:"Edit Anggaran Mingguan Uji",exact:true}).click({timeout:12000});
+      const dialog = await assertDialog("Simpan");
+      const name = dialog.getByPlaceholder("Contoh: Makan Harian");
+      assert.equal(await name.inputValue(),"Anggaran Mingguan Uji");
+      await name.fill("Mingguan revisi");
+      await dialog.locator("textarea").fill("Catatan responsif");
+      await assertDialog("Simpan");
+      await dialog.getByRole("button",{name:"Batal",exact:true}).click();
+      await dialog.waitFor({state:"hidden"});
+    });
+    for(const [path,title,openName,saveName] of [
+      ["/accounts","Akun","Tambah Akun","Simpan"],
+      ["/debts","Hutang","Tambah Hutang/Piutang","Tambah"],
+      ["/goals","Goals","Tambah Goal","Simpan Goal"],
+      ["/wishlist","Wishlist","Tambah Wishlist","Tambah Wishlist"],
+      ["/subscriptions","Langganan","Tambah Langganan","Simpan"]
+    ]) {
+      await action("open form "+path+" "+label,async()=>{
+        await modalPage.goto(origin+path); await heading(modalPage,title);
+        await modalPage.getByRole("button",{name:openName,exact:true}).first().click({timeout:12000});
+        const dialog = await assertDialog(saveName);
+        await dialog.getByRole("button",{name:"Batal",exact:true}).click();
+        await dialog.waitFor({state:"hidden"});
+      });
+    }
+    await modalContext.close();
+  }
   const guest = await newPage({ width: 390, theme: "light", signedIn: false });
   await action("forgot password route and mocked recovery submission", async () => {
     const p = guest.page;

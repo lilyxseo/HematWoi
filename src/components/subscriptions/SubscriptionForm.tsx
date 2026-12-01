@@ -223,7 +223,7 @@ export default function SubscriptionForm({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={saving ? undefined : onClose}
             className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-2 text-text focus:outline-none focus:ring-2 focus:ring-primary/40"
             aria-label="Tutup form langganan"
           >
@@ -537,6 +537,7 @@ export default function SubscriptionForm({
             <button
               type="button"
               onClick={onClose}
+              disabled={saving}
               className="h-11 rounded-2xl border border-border bg-surface-2 px-4 text-sm font-semibold text-text focus:outline-none focus:ring-2 focus:ring-primary/40"
             >
               Batal
