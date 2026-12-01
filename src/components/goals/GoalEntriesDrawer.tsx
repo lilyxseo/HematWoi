@@ -162,14 +162,14 @@ export default function GoalEntriesDrawer({
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="fixed inset-0 z-[70] flex min-h-full items-center justify-center px-4 py-8">
+      <div className="fixed inset-0 z-[70] flex min-h-0 items-center justify-center px-3 py-4 sm:px-4 sm:py-6">
         <div
           ref={panelRef}
-          className="flex max-h-[90dvh] w-full max-w-2xl flex-col rounded-3xl border border-border/60 bg-card/95 shadow-xl backdrop-blur"
+          className="flex max-h-full min-w-0 w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-border/60 bg-card/95 shadow-xl backdrop-blur"
           role="dialog"
           aria-modal="true"
         >
-          <header className="border-b border-border bg-card/95 px-6 py-4 backdrop-blur">
+          <header className="shrink-0 border-b border-border bg-card/95 px-6 py-4 backdrop-blur">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted">Setoran Goal</p>
@@ -190,7 +190,7 @@ export default function GoalEntriesDrawer({
             </div>
           </header>
 
-          <div className="flex-1 overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <form onSubmit={handleSubmit} className="space-y-3 border-b border-border/60 px-6 py-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="flex flex-col gap-1 text-sm font-medium text-text">
@@ -284,7 +284,7 @@ export default function GoalEntriesDrawer({
             </div>
           </div>
 
-          <footer className="border-t border-border/60 bg-card/95 px-6 py-4">
+          <footer className="shrink-0 border-t border-border/60 bg-card/95 px-6 py-4">
             <div className="flex items-center justify-between text-sm text-muted">
               <span>Total setoran</span>
               <span className="font-semibold text-text hw-money">{formatMoney(totalEntries, 'IDR')}</span>

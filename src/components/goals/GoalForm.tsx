@@ -333,13 +333,13 @@ export default function GoalForm({ open, mode, initialData = null, categories, s
   if (!open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[80] overflow-y-auto bg-black/40" role="dialog" aria-modal="true">
-      <div className="flex min-h-full items-center justify-center px-4 py-8">
+    <div className="fixed inset-0 z-[80] overflow-hidden bg-black/40" role="dialog" aria-modal="true">
+      <div className="flex h-full min-h-0 items-center justify-center px-3 py-4 sm:px-4 sm:py-6">
         <div
           ref={dialogRef}
-          className="w-full max-w-2xl rounded-3xl border border-border/60 bg-card/95 p-6 text-text shadow-xl backdrop-blur"
+          className="flex max-h-full min-h-0 min-w-0 w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-border/60 bg-card p-4 sm:p-6 text-text shadow-xl backdrop-blur"
         >
-          <header className="mb-6 flex items-start justify-between gap-4">
+          <header className="mb-3 flex shrink-0 items-start justify-between gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-muted">{mode === 'create' ? 'Tambah Goal' : 'Edit Goal'}</p>
               <h2 className="mt-1 text-2xl font-bold text-text">{mode === 'create' ? 'Goal baru' : values.title || 'Perbarui goal'}</h2>
@@ -354,8 +354,9 @@ export default function GoalForm({ open, mode, initialData = null, categories, s
             </button>
           </header>
 
-          <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-1">
+            <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="flex flex-col gap-1 text-sm font-medium text-text">
                 Nama goal
                 <input
@@ -533,7 +534,7 @@ export default function GoalForm({ open, mode, initialData = null, categories, s
 
               <div className="space-y-3">
                 {custom.map((item) => (
-                  <div key={item.id} className="grid grid-cols-[1fr,minmax(120px,1fr),auto] items-center gap-2">
+                  <div key={item.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
                     <input
                     data-error-id={`milestone-${item.id}`}
                     type="text"
@@ -578,7 +579,8 @@ export default function GoalForm({ open, mode, initialData = null, categories, s
             </div>
           </section>
 
-          <footer className="flex flex-col gap-2 border-t border-border/60 pt-4 sm:flex-row sm:justify-end">
+          </div>
+          <footer className="mt-3 flex shrink-0 flex-wrap gap-2 border-t border-border/60 pt-4 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={onClose}

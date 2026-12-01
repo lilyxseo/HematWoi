@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export default function Modal({ open, title, children, onClose, maxWidthClassName = "max-w-lg", busy = false }) {
+export default function Modal({ open, title, children, onClose, maxWidthClassName = "max-w-lg", busy = false, footer = null }) {
   const titleId = useId();
   const dialogRef = useRef(null);
   const onCloseRef = useRef(onClose);
@@ -68,7 +68,7 @@ export default function Modal({ open, title, children, onClose, maxWidthClassNam
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`card flex max-h-[calc(100dvh-2rem)] w-full ${maxWidthClassName} min-w-0 flex-col overflow-hidden !p-0 shadow-2xl focus:outline-none sm:max-h-[85dvh]`}
+        className={`card flex max-h-[calc(100dvh-2rem)] w-full ${maxWidthClassName} min-w-0 flex-col overflow-hidden !p-0 shadow-2xl focus:outline-none sm:max-h-[calc(100dvh-3rem)]`}
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle bg-surface px-4 py-4 sm:px-6">
           <h2 id={titleId} className="min-w-0 text-base font-semibold text-text">{title}</h2>
@@ -82,7 +82,8 @@ export default function Modal({ open, title, children, onClose, maxWidthClassNam
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">{children}</div>
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">{children}</div>
+        {footer && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border-subtle bg-surface px-4 py-3 sm:px-6">{footer}</div>}
       </div>
     </div>,
     document.body

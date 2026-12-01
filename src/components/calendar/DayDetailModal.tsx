@@ -156,7 +156,7 @@ export default function DayDetailModal({
               leaveFrom="opacity-100 sm:scale-100"
               leaveTo="opacity-0 sm:translate-y-4 sm:scale-95"
             >
-              <Dialog.Panel className="flex h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-border bg-surface-1 text-left align-middle shadow-xl transition-all sm:h-[80vh] lg:h-[88vh]">
+              <Dialog.Panel className="flex h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-border bg-surface-1 text-left align-middle shadow-xl transition-all sm:h-[80dvh] lg:h-[88dvh]">
                 <div className="flex items-start justify-between border-b border-border px-4 py-4 sm:px-6">
                   <div className="min-w-0">
                     <Dialog.Title className="text-lg font-semibold text-text">
