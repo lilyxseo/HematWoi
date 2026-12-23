@@ -15,11 +15,12 @@ export interface UseWeeklyBudgetsResult {
   refresh: () => Promise<void>;
 }
 
-export function useWeeklyBudgets(period: string): UseWeeklyBudgetsResult {
+export function useWeeklyBudgets(period: string, options: { enabled?: boolean } = {}): UseWeeklyBudgetsResult {
+  const enabled = options.enabled ?? true;
   const [rows, setRows] = useState<WeeklyBudgetWithSpent[]>([]);
   const [summary, setSummary] = useState<WeeklyBudgetCategorySummary[]>([]);
   const [weeks, setWeeks] = useState<WeeklyBudgetPeriod[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(enabled);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -28,6 +29,14 @@ export function useWeeklyBudgets(period: string): UseWeeklyBudgetsResult {
   }, [period]);
 
   useEffect(() => {
+    if (!enabled) {
+      setRows([]);
+      setSummary([]);
+      setWeeks([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     let active = true;
     setLoading(true);
     setError(null);
@@ -52,7 +61,7 @@ export function useWeeklyBudgets(period: string): UseWeeklyBudgetsResult {
     return () => {
       active = false;
     };
-  }, [load]);
+  }, [enabled, load]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -71,7 +80,7 @@ export function useWeeklyBudgets(period: string): UseWeeklyBudgetsResult {
     } finally {
       setLoading(false);
     }
-  }, [load]);
+  }, [enabled, load]);
 
   return {
     rows,

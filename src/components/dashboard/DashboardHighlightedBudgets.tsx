@@ -126,8 +126,11 @@ function HighlightSkeleton() {
 }
 
 export default function DashboardHighlightedBudgets({ period }: DashboardHighlightedBudgetsProps) {
-  const { user } = useSupabaseUser();
-  const highlightQuery = useHighlightBudgets();
+  const { user, loading: authLoading } = useSupabaseUser();
+  // Anggaran pilihan membaca data akun; tamu/mode lokal tidak memicu query
+  // agar tidak muncul error sesi di dashboard.
+  const budgetsEnabled = Boolean(user?.id);
+  const highlightQuery = useHighlightBudgets({ enabled: budgetsEnabled });
   const highlights = highlightQuery.data ?? [];
   const loading = highlightQuery.isLoading;
   const error = highlightQuery.error instanceof Error ? highlightQuery.error.message : null;
@@ -140,8 +143,8 @@ export default function DashboardHighlightedBudgets({ period }: DashboardHighlig
     () => getWeekRangeForIsoDate(referenceDateIso).start,
     [referenceDateIso]
   );
-  const monthly = useBudgets(budgetPeriod);
-  const weekly = useWeeklyBudgets(budgetPeriod);
+  const monthly = useBudgets(budgetPeriod, { enabled: budgetsEnabled });
+  const weekly = useWeeklyBudgets(budgetPeriod, { enabled: budgetsEnabled });
   const nextSimulationQuery = useQuery({
     queryKey: ['salary-simulations', 'next', nextBudgetPeriod, user?.id],
     queryFn: () => getSalarySimulations(user?.id, { periodMonth: nextBudgetPeriod }),
@@ -231,7 +234,7 @@ export default function DashboardHighlightedBudgets({ period }: DashboardHighlig
     weekly.weeks,
   ]);
 
-  const isLoading = loading || monthly.loading || weekly.loading;
+  const isLoading = authLoading || loading || monthly.loading || weekly.loading;
   const displayError = error || monthly.error || weekly.error;
   const shouldShowSimulationReminder =
     nearMonthEnd &&
@@ -288,6 +291,10 @@ export default function DashboardHighlightedBudgets({ period }: DashboardHighlig
           <div className="flex items-center gap-3 rounded-2xl border border-rose-200/80 bg-rose-50/70 p-4 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200">
             <AlertTriangle className="h-4 w-4" />
             {displayError}
+          </div>
+        ) : !user ? (
+          <div className="rounded-2xl border border-dashed border-border/60 bg-white/70 p-6 text-sm text-muted-foreground shadow-sm dark:border-border/40 dark:bg-white/5">
+            Anggaran pilihan tersedia setelah masuk, karena datanya diambil dari akunmu.
           </div>
         ) : cards.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border/60 bg-white/70 p-6 text-sm text-muted-foreground shadow-sm dark:border-border/40 dark:bg-white/5">

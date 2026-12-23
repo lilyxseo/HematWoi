@@ -15,6 +15,7 @@ import {
 } from '../../lib/api-insights'
 import type { BudgetProgressInsight, DueItemInsight } from '../../lib/api-insights'
 import { formatMoney } from '../../lib/format'
+import useSupabaseUser from '../../hooks/useSupabaseUser'
 
 const percentageFormatter = new Intl.NumberFormat('id-ID', {
   style: 'percent',
@@ -35,44 +36,54 @@ interface FinancialInsightsProps {
 export default function FinancialInsights({ periodEnd }: FinancialInsightsProps) {
   const navigate = useNavigate()
   const { prefetchAddForm } = useTransactionFormPrefetch()
+  const { user, loading: authLoading } = useSupabaseUser()
   const periodMonth = useMemo(() => toMonthKey(periodEnd) ?? undefined, [periodEnd])
+  // Insight membaca data akun di Supabase, jadi query hanya jalan bila ada
+  // sesi. Tamu/mode lokal tidak boleh memicu error "belum masuk".
+  const insightsEnabled = Boolean(user?.id)
 
   const topSpendingQuery = useQuery({
-    queryKey: ['financial-insights', 'top-spending', periodMonth],
+    queryKey: ['financial-insights', 'top-spending', user?.id, periodMonth],
     queryFn: () => getTopSpendingMTD(periodMonth),
+    enabled: insightsEnabled,
     staleTime: 60_000,
     gcTime: 5 * 60_000,
   })
 
   const budgetQuery = useQuery({
-    queryKey: ['financial-insights', 'budgets', periodMonth],
+    queryKey: ['financial-insights', 'budgets', user?.id, periodMonth],
     queryFn: () => getBudgetProgressMTD(periodMonth),
+    enabled: insightsEnabled,
     staleTime: 60_000,
     gcTime: 5 * 60_000,
   })
 
   const debtQuery = useQuery({
-    queryKey: ['financial-insights', 'debts-due'],
+    queryKey: ['financial-insights', 'debts-due', user?.id],
     queryFn: () => getDueDebtsIn7Days(),
+    enabled: insightsEnabled,
     staleTime: 60_000,
     gcTime: 5 * 60_000,
   })
 
   const uncategorizedQuery = useQuery({
-    queryKey: ['financial-insights', 'uncategorized', periodMonth],
+    queryKey: ['financial-insights', 'uncategorized', user?.id, periodMonth],
     queryFn: () => getUncategorizedCount(periodMonth),
+    enabled: insightsEnabled,
     staleTime: 60_000,
     gcTime: 5 * 60_000,
   })
 
   const weeklyTrendQuery = useQuery({
-    queryKey: ['financial-insights', 'weekly-trend', periodMonth],
+    queryKey: ['financial-insights', 'weekly-trend', user?.id, periodMonth],
     queryFn: () => getWeeklyTrend(periodMonth),
+    enabled: insightsEnabled,
     staleTime: 60_000,
     gcTime: 5 * 60_000,
   })
 
   const isLoading =
+    authLoading ||
     topSpendingQuery.isLoading ||
     budgetQuery.isLoading ||
     debtQuery.isLoading ||
@@ -114,7 +125,20 @@ export default function FinancialInsights({ periodEnd }: FinancialInsightsProps)
         className="mb-5"
       />
 
-      {isError ? (
+      {!authLoading && !user ? (
+        <CardBody className="grid gap-3">
+          <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-surface-alt/60 p-4 text-sm text-muted">
+            <p>Insight keuangan tersedia setelah masuk, karena datanya diambil dari akunmu.</p>
+            <button
+              type="button"
+              onClick={() => navigate('/auth')}
+              className="inline-flex items-center justify-center self-start rounded-full bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            >
+              Masuk
+            </button>
+          </div>
+        </CardBody>
+      ) : isError ? (
         <div className="mb-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-600 dark:text-rose-200">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p>Gagal memuat insight keuangan. Coba lagi ya.</p>
@@ -129,7 +153,7 @@ export default function FinancialInsights({ periodEnd }: FinancialInsightsProps)
         </div>
       ) : null}
 
-      {isLoading ? (
+      {!authLoading && !user ? null : isLoading ? (
         <CardBody className="grid gap-3">
           {Array.from({ length: 5 }).map((_, index) => (
             <FinancialInsightItemSkeleton key={`skeleton-${index}`} />

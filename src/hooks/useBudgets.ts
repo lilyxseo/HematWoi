@@ -23,9 +23,10 @@ export interface UseBudgetsResult {
   refresh: () => Promise<void>;
 }
 
-export function useBudgets(period: string): UseBudgetsResult {
+export function useBudgets(period: string, options: { enabled?: boolean } = {}): UseBudgetsResult {
+  const enabled = options.enabled ?? true;
   const [rows, setRows] = useState<BudgetWithSpent[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(enabled);
   const [error, setError] = useState<string | null>(null);
 
   const fetchCombined = useCallback(async () => {
@@ -34,6 +35,12 @@ export function useBudgets(period: string): UseBudgetsResult {
   }, [period]);
 
   useEffect(() => {
+    if (!enabled) {
+      setRows([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     let active = true;
     setLoading(true);
     setError(null);
@@ -54,7 +61,7 @@ export function useBudgets(period: string): UseBudgetsResult {
     return () => {
       active = false;
     };
-  }, [fetchCombined]);
+  }, [enabled, fetchCombined]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -69,7 +76,7 @@ export function useBudgets(period: string): UseBudgetsResult {
     } finally {
       setLoading(false);
     }
-  }, [fetchCombined]);
+  }, [enabled, fetchCombined]);
 
   const summary = useMemo(() => buildSummary(rows), [rows]);
 
