@@ -44,6 +44,23 @@ describe('supabase client env handling', () => {
     })
     expect(console.warn).not.toHaveBeenCalled()
   })
+  it('rejects a service_role key in the frontend bundle', async () => {
+    const payload = Buffer.from(JSON.stringify({ role: 'service_role' })).toString('base64url')
+    process.env.VITE_SUPABASE_URL = 'https://example.supabase.co'
+    process.env.VITE_SUPABASE_ANON_KEY = `eyJhbGciOiJIUzI1NiJ9.${payload}.signature`
+    const client = await import('./supabase.js')
+    expect(client.isSupabaseConfigured).toBe(false)
+    expect(client.SUPABASE_ANON_KEY).toBeUndefined()
+    expect(console.warn).toHaveBeenCalled()
+  })
+
+  it('rejects a secret key in the frontend bundle', async () => {
+    process.env.VITE_SUPABASE_URL = 'https://example.supabase.co'
+    process.env.VITE_SUPABASE_ANON_KEY = 'sb_secret_example'
+    const client = await import('./supabase.js')
+    expect(client.isSupabaseConfigured).toBe(false)
+  })
+
   it.each([undefined, 'https://<project>.supabase.co', 'not-a-url', 'javascript:alert(1)'])(
     'keeps local startup available with invalid URL %s', async (url) => {
       if (url) process.env.VITE_SUPABASE_URL = url

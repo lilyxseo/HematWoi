@@ -13,8 +13,26 @@ const supabaseKey =
   nodeEnv.VITE_SUPABASE_PUBLISHABLE_KEY ??
   nodeEnv.VITE_SUPABASE_ANON_KEY
 
+function isPrivilegedKey(key) {
+  if (typeof key !== 'string') return false
+  if (key.startsWith('sb_secret_')) return true
+  const parts = key.split('.')
+  if (parts.length !== 3) return false
+  try {
+    const payload = JSON.parse(
+      atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')),
+    )
+    return payload?.role === 'service_role'
+  } catch {
+    return false
+  }
+}
+
 function hasValidConfiguration() {
   if (!supabaseUrl || !supabaseKey || /[<>]|\.\.\./.test(supabaseUrl + supabaseKey)) return false
+  // Frontend must only ever use the anon/publishable key. A service_role or
+  // secret key bypasses RLS and must never ship in the browser bundle.
+  if (isPrivilegedKey(supabaseKey)) return false
   try {
     const url = new URL(supabaseUrl)
     return ['http:', 'https:'].includes(url.protocol) && Boolean(url.hostname)
