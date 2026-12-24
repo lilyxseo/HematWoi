@@ -122,7 +122,7 @@ export function isDaysAgoFollowUp(text: string): boolean {
 
 // Lanjutan pendek meminta rincian dari topik/periode sebelumnya:
 // "per kategori", "per akun", "rinciannya", "yang terbesar", dst.
-const BREAKDOWN_FOLLOW_UP = /^(?:tolong\s+)?(?:per|berdasarkan|menurut)\s+(kategori|akun|dompet|hari|tanggal|bulan|item|judul)(?:nya)?$|^(?:rinciannya|rincian|detailnya|detail|breakdown(?:nya)?|jabarkan(?:nya)?|rincikan(?:nya)?|list(?:nya)?|daftar(?:nya)?|yang terbesar|terbesarnya|yang terkecil|terkecilnya|urutkan|urutannya|paling besar(?:nya)?|paling kecil(?:nya)?)$/;
+const BREAKDOWN_FOLLOW_UP = /^(?:tolong\s+|coba\s+)?(?:(?:rincian|detail|breakdown|jabaran|list|daftar)(?:nya)?\s+)?(?:per|berdasarkan|menurut)\s+(kategori|akun|dompet|hari|tanggal|bulan|item|judul)(?:nya)?(?:\s+(?:bulan|minggu)\s+(?:ini|lalu)|\s+bln\s+(?:ini|lalu))?(?:\s+dong)?$|^(?:tolong\s+|coba\s+)?(?:rinciannya|rincian|detailnya|detail|breakdown(?:nya)?|jabarkan(?:nya)?|jabarin|rincikan(?:nya)?|list(?:nya)?|daftar(?:nya)?|yang terbesar(?:\s+apa)?|terbesarnya|yang terkecil(?:\s+apa)?|terkecilnya|urutkan|urutannya|paling besar(?:nya)?|paling kecil(?:nya)?)(?:\s+dong)?$/;
 
 // Permintaan rincian per tanggal dari topik sebelumnya, mis. laporan user
 // 2026-12-24 23.34: "jabarkan tanggal nya dari awal sampai sekarang" lalu
@@ -180,6 +180,10 @@ export function isSurvivalAdviceQuestion(text: string): boolean {
 export function looksLikeFollowUp(text: string): boolean {
   const q = text.toLowerCase().trim();
   if (!q) return false;
+  // Obrolan evaluatif ("makan siang tadi enak banget ya") bukan lanjutan
+  // pertanyaan data walau mengandung kata rujukan tadi/nya.
+  if (!q.includes("?") && /\b(enak|kenyang|seru|asik|mantap|capek|lelah|laper|lapar)\b/.test(q) &&
+    !/\b(berapa|brp|total|habis|boros)\b/.test(q)) return false;
   if (isDaysAgoFollowUp(q)) return true;
   if (breakdownFollowUpKind(q)) return true;
   if (dateBreakdownRequest(q)) return true;
@@ -252,6 +256,11 @@ export function looksLikeIncompleteCommand(
   // bulan lalu") bukan perintah catat tidak lengkap walau menyebut nama
   // kategori/akun — harus dijawab AI, bukan klarifikasi/Smart Search.
   if (!q || looksLikeQuestion(q) || looksLikeAnalysisQuestion(q)) return false;
+  // Cerita/obrolan ("kemarin aku makan momoyo enak", "tadi jajan kopi
+  // enak") bukan perintah catat tidak lengkap; jangan dibalas klarifikasi
+  // nominal. Bentuk perintah pendek ("makan cash") tetap klarifikasi.
+  if (/\b(enak|kenyang|seru|asik|mantap|capek|lelah)\b/.test(q)) return false;
+  if (/^(kemarin|kmrn|tadi|barusan)\s+(aku|saya)\b/.test(q)) return false;
   if (COMMAND_STARTERS.test(q)) return true;
   const words = q.split(/\s+/).filter(Boolean);
   if (words.length > 5) return false;
@@ -471,6 +480,17 @@ const FILTER_STOPWORDS = new Set([
   "berikut", "jumlah", "awal", "sampai", "sekarang", "urut", "urutkan",
   "tolong", "coba", "lihat", "cek", "gimana", "bagaimana", "apa", "apakah",
   "semua", "seluruh", "selama", "sebulan", "30",
+  // Sapaan, partikel, slang periode, perbandingan, obrolan: kata-kata ini
+  // bukan kata kunci item. Tanpa ini filter sampah tersimpan ("halo",
+  // "bln", "kmrn", "dong", "bandingkan vs") dan menempel ke follow-up.
+  "halo", "hai", "hi", "hello", "hei", "pagi", "siang", "sore", "malam",
+  "kak", "bang", "sis", "dong", "ya", "sih", "ga", "gak", "nggak", "tidak",
+  "bln", "kmrn", "kemarin", "besok", "bandingkan", "banding", "vs", "lebih",
+  "kurang", "sama", "dengan", "atau", "dan", "juga", "aja", "saja", "kamu",
+  "bisa", "bantu", "fitur", "cara", "pakai", "siapa", "cuaca", "presiden",
+  "enak", "banget", "aku", "saya", "tadi", "barusan", "sampe", "sampai",
+  "gajian", "cukup", "aman", "hemat", "tips", "saran", "kenapa", "mana",
+  "terakhirnya", "dongnya", "ganti", "topik", "luar", "itu", "ini",
 ]);
 
 function isoDate(year: number, monthIndex: number, day: number): string {
@@ -494,14 +514,34 @@ export function deriveFilterFromQuestion(
   let dateFrom: string | undefined;
   let dateTo: string | undefined;
   let periodLabel: string | undefined;
-  if (/bulan lalu/.test(q)) {
+  const lastDays = q.match(/(\d{1,3})\s*hari terakhir/);
+  if (/(bulan|bln) ini/.test(q) && /(bulan|bln) lalu/.test(q)) {
+    dateFrom = isoDate(year, month - 2, 1);
+    dateTo = today;
+    periodLabel = "bulan lalu s.d. bulan ini";
+  } else if (/(bulan|bln) lalu/.test(q)) {
     dateFrom = isoDate(year, month - 2, 1);
     dateTo = isoDate(year, month - 1, 0);
     periodLabel = "bulan lalu";
-  } else if (/bulan ini/.test(q)) {
+  } else if (/(bulan|bln) ini/.test(q)) {
     dateFrom = isoDate(year, month - 1, 1);
     dateTo = today;
     periodLabel = "bulan ini";
+  } else if (/minggu lalu/.test(q)) {
+    const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
+    const monday = new Date(Date.UTC(year, month - 1, day - ((dow + 6) % 7) - 7));
+    dateFrom = monday.toISOString().slice(0, 10);
+    dateTo = isoDate(year, month - 1, day - ((dow + 6) % 7) - 1);
+    periodLabel = "minggu lalu";
+  } else if (lastDays) {
+    const n = Math.min(366, Math.max(1, Number(lastDays[1])));
+    dateFrom = isoDate(year, month - 1, day - (n - 1));
+    dateTo = today;
+    periodLabel = `${n} hari terakhir`;
+  } else if (/\b(kmrn|kemarin)\b/.test(q)) {
+    dateFrom = isoDate(year, month - 1, day - 1);
+    dateTo = dateFrom;
+    periodLabel = "kemarin";
   } else if (/minggu ini/.test(q)) {
     const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
     const monday = new Date(Date.UTC(year, month - 1, day - ((dow + 6) % 7)));
@@ -516,10 +556,15 @@ export function deriveFilterFromQuestion(
     if (name) rest = rest.replace(` ${name.toLowerCase()} `, " ");
   }
   const words = rest.split(/\s+/).filter((w) => w && !FILTER_STOPWORDS.has(w) && !/^\d+$/.test(w) && !/^\d+-\d+$/.test(w));
-  const titleContains = !category && words.length >= 1 && words.length <= 2 ? words.join(" ") : undefined;
+  // Tanpa sinyal keuangan/data, sisa kata bukan kata kunci item
+  // (sapaan, kemampuan, luar cakupan, obrolan) — jangan simpan filter.
+  const financeSignal = /\b(total|habis|pengeluaran|pemasukan|pendapatan|transaksi|terakhir|beli|bayar|jajan|boros|saldo|budget|anggaran|hutang|utang|piutang|kategori|akun|dompet|berapa|brp|rata|terbesar|terkecil|sering|belanja|gaji|uang|duit)\b/.test(q) ||
+    !!category || !!account || !!periodLabel;
+  const titleContains = financeSignal && !category && words.length >= 1 && words.length <= 2 ? words.join(" ") : undefined;
   const type = /\bpemasukan|pendapatan\b/.test(q) ? "income" as const
     : /\bpengeluaran\b/.test(q) || titleContains ? "expense" as const
     : undefined;
+  if (!financeSignal) return null;
   if (!titleContains && !category && !account) return null;
   return { titleContains, category, account, type, dateFrom, dateTo, periodLabel };
 }
@@ -545,13 +590,21 @@ export function mergeCarriedFilter(
   const specTitle = spec.titleContains?.toLowerCase();
   const carriedTitle = filter.titleContains?.toLowerCase();
   const newTitleMentioned = !!specTitle && specTitle !== carriedTitle && q.includes(specTitle);
-  if (filter.titleContains && !newTitleMentioned) merged.titleContains = filter.titleContains;
+  const paddedQ = ` ${q.replace(/[!?.,]/g, " ").replace(/\s+/g, " ")} `;
   const mentionsName = (names: string[]) =>
-    names.some((n) => n && q.includes(n.toLowerCase()));
-  if (filter.category && !newTitleMentioned && !mentionsName(categoryNames)) merged.category = filter.category;
-  if (filter.account && !newTitleMentioned && !mentionsName(accountNames)) merged.account = filter.account;
+    names.some((n) => n && paddedQ.includes(` ${n.toLowerCase()} `));
+  // Ganti topik eksplisit: kategori/akun lain disebut di pesan (mis.
+  // "jajan kmrn totalnya brp" sesudah Momoyo) — filter item lama tidak
+  // boleh menempel hanya karena ada kata "totalnya".
+  const explicitCategory = categoryNames.find((n) => n && n.toLowerCase() !== filter.category?.toLowerCase() && mentionsName([n]));
+  const explicitAccount = accountNames.find((n) => n && n.toLowerCase() !== filter.account?.toLowerCase() && mentionsName([n]));
+  const topicChanged = newTitleMentioned || !!explicitCategory || !!explicitAccount;
+  if (filter.titleContains && !topicChanged) merged.titleContains = filter.titleContains;
+  else if (topicChanged && !newTitleMentioned) delete merged.titleContains;
+  if (filter.category && !topicChanged && !mentionsName(categoryNames)) merged.category = filter.category;
+  if (filter.account && !topicChanged && !mentionsName(accountNames)) merged.account = filter.account;
   if (filter.type && !/\b(pemasukan|pengeluaran)\b(?!\s*nya\b)/.test(q)) merged.type = filter.type;
-  const mentionsPeriod = /\b(bulan|minggu|tahun) (ini|lalu)\b|\bhari ini\b|\bkemarin\b|\b\d+ hari\b|\bsebulan\b/.test(q);
+  const mentionsPeriod = /\b(bulan|bln|minggu|tahun) (ini|lalu)\b|\bhari ini\b|\b(kemarin|kmrn)\b|\b\d+ hari\b|\bsebulan\b/.test(q);
   if (!mentionsPeriod && filter.dateFrom && filter.dateTo) {
     merged.dateFrom = filter.dateFrom;
     merged.dateTo = filter.dateTo;
@@ -559,12 +612,27 @@ export function mergeCarriedFilter(
   return merged;
 }
 
+const FINANCE_SIGNAL = /\b(transaksi|pengeluaran|pemasukan|pendapatan|saldo|budget|anggaran|goal|target|hutang|utang|piutang|cicilan|subscription|langganan|kategori|akun|dompet|jajan|belanja|habis|total|rata-rata|rata|terakhir|boros|hemat|gaji|uang|duit|bayar|beli|tabungan|nabung|bensin|pertalite)\b/;
+
+// Sapaan, pertanyaan kemampuan, dan topik jelas di luar keuangan tidak
+// butuh query data (satu tahap, konteks ramping) — menghemat satu
+// panggilan AI + konteks keuangan penuh. Sinyal keuangan selalu menang
+// ("total beli tiket film bulan ini" tetap query data).
+export function isSmallTalkOrCapability(text: string): boolean {
+  const q = text.toLowerCase().replace(/[!?.,]/g, " ").replace(/\s+/g, " ").trim();
+  if (!q || FINANCE_SIGNAL.test(q)) return false;
+  if (/^(halo|hai|hi|hello|hei|pagi|siang|sore|malam|makasih|terima kasih|oke|ok|sip|mantap|assalamualaikum)( kak| bang| sis| mas| mbak)?$/.test(q)) return true;
+  if (/\b(kamu|anda|bot ini)?\s*(bisa|dapat) (bantu|membantu|apa)\b|\bbisa apa( aja| saja)?\b|\bfitur(nya)? apa\b|\bcara (pakai|menggunakan|kerja)(nya)?\b|\bkamu siapa\b/.test(q)) return true;
+  if (/\b(cuaca|presiden|berita|resep|lirik|ramalan|zodiak)\b/.test(q)) return true;
+  return false;
+}
+
 // Sapaan/pertanyaan umum tanpa data cukup satu tahap seperti biasa.
 export function needsDataQuery(text: string): boolean {
   const q = text.toLowerCase().trim();
+  if (isSmallTalkOrCapability(q)) return false;
   if (/^(halo|hai|hi|hello|hei|pagi|siang|sore|malam|makasih|terima kasih|oke|ok|sip|mantap)[\s!.]*$/.test(q)) return false;
-  return looksLikeQuestion(q) || looksLikeAnalysisQuestion(q) ||
-    /\b(transaksi|pengeluaran|pemasukan|saldo|budget|anggaran|goal|target|hutang|piutang|subscription|langganan|kategori|akun|jajan|belanja|habis|total|rata-rata|terakhir)\b/.test(q);
+  return looksLikeQuestion(q) || looksLikeAnalysisQuestion(q) || FINANCE_SIGNAL.test(q);
 }
 
 export function buildAiQuerySpecPrompt(

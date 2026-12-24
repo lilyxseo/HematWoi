@@ -1,6 +1,6 @@
 import { detailedReceipt, parseHistoryDeleteCommand, parseAdjustCommand, quickEditAlias, selectPendingChoice, splitRecordingLines, correctCommandTypo, matchUniqueName } from "./recording.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
-import { AI_BASE_KNOWLEDGE, askHematWoiAi, breakdownFollowUpKind, buildAiQuerySpecPrompt, dateBreakdownRequest, daysBetweenIso, deriveFilterFromQuestion, describeFilter, extractAnswerDates, filterFromSpec, filterLabel, formatWhatsAppText, isDaysAgoFollowUp, isSurvivalAdviceQuestion, looksLikeAnalysisQuestion, looksLikeFollowUp, looksLikeIncompleteCommand, mergeCarriedFilter, needsDataQuery, parseAiQuerySpec, type AiConversationFilter, type AiQuerySpec } from "./ai.ts";
+import { AI_BASE_KNOWLEDGE, askHematWoiAi, breakdownFollowUpKind, buildAiQuerySpecPrompt, dateBreakdownRequest, daysBetweenIso, deriveFilterFromQuestion, describeFilter, extractAnswerDates, filterFromSpec, filterLabel, formatWhatsAppText, isDaysAgoFollowUp, isSmallTalkOrCapability, isSurvivalAdviceQuestion, looksLikeAnalysisQuestion, looksLikeFollowUp, looksLikeIncompleteCommand, mergeCarriedFilter, needsDataQuery, parseAiQuerySpec, type AiConversationFilter, type AiQuerySpec } from "./ai.ts";
 
 type JsonValue = string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[];
 
@@ -1997,7 +1997,8 @@ function detectSmartSearchIntent(question: string): SmartSearchIntent | null {
   if (/(dipakai buat apa|dipakai untuk apa|akun .+ buat apa)/.test(text)) return "ACCOUNT_USAGE";
   if (/(berapa kali|seberapa sering|frekuensi)/.test(text)) return "FREQUENCY";
   if (/(transaksi terbesar|pengeluaran terbesar|paling besar)/.test(text)) return "LARGEST_TRANSACTION";
-  if (/(total|pengeluaran|beli)/.test(text)) return "TOTAL_BY_KEYWORD";
+  // \b agar follow-up ambigu "totalnya" tidak tertangkap Smart Search.
+  if (/\b(total|pengeluaran|beli)\b/.test(text)) return "TOTAL_BY_KEYWORD";
   return null;
 }
 
@@ -4139,7 +4140,15 @@ function formatIndonesianDate(iso: string): string {
 function periodFromConversation(question: string): { start: string; end: string; label: string } {
   const q = question.toLowerCase();
   const today = getTodayJakarta();
-  if (/bulan lalu/.test(q)) {
+  const lastDays = q.match(/(\d{1,3})\s*hari terakhir/);
+  if (lastDays) {
+    const n = Math.min(366, Math.max(1, Number(lastDays[1])));
+    return { start: shiftDateString(today, -(n - 1)), end: shiftDateString(today, 1), label: `${n} hari terakhir` };
+  }
+  if (/\b(kmrn|kemarin)\b/.test(q)) {
+    return { start: shiftDateString(today, -1), end: today, label: "kemarin" };
+  }
+  if (/(bulan|bln) lalu/.test(q)) {
     const prev = getPreviousMonthRangeJakarta();
     return { start: prev.start, end: prev.end, label: "bulan lalu" };
   }
@@ -4506,7 +4515,12 @@ async function handleUnknownMessage(
   if (isSurvivalAdviceQuestion(message) || breakdownKind) {
     try {
       const carriedFilter = conversation?.filter ?? null;
-      const breakdownPeriod = carriedFilter?.dateFrom
+      // Periode yang disebut eksplisit di pesan sekarang menang atas
+      // periode topik sebelumnya ("rincian per kategori bulan lalu").
+      const explicitPeriod = /\b(bulan|bln|minggu) (ini|lalu)\b|\b\d+ hari terakhir\b|\b(kmrn|kemarin)\b/.test(message.toLowerCase());
+      const breakdownPeriod = explicitPeriod
+        ? periodFromConversation(message)
+        : carriedFilter?.dateFrom
         ? { start: carriedFilter.dateFrom, end: shiftDateString(carriedFilter.dateTo ?? getTodayJakarta(), 1), label: carriedFilter.periodLabel ?? "periode sebelumnya" }
         : periodFromConversation(conversation?.topicQuestion ?? message);
       const built = isSurvivalAdviceQuestion(message)
@@ -4550,12 +4564,23 @@ async function handleUnknownMessage(
   }
 
   let context = "";
-  try {
+  if (isSmallTalkOrCapability(message) && !isFollowUp) {
+    // Sapaan/kemampuan/luar cakupan: satu tahap konteks ramping, tanpa
+    // konteks keuangan penuh 8rb karakter (hemat token, tetap natural).
+    context = [
+      "Kamu asisten keuangan pribadi user di WhatsApp (HematWoi). Jawab Bahasa Indonesia santai, singkat, format WhatsApp murni (*bold* satu bintang, daftar •, tanpa heading/tabel/**, emoji maks 1-2).",
+      `Tanggal hari ini: ${getTodayJakarta()} (Asia/Jakarta).`,
+      "Kemampuanmu: mencatat transaksi lewat perintah (mis. *makan siang 25rb cash*), menjawab pertanyaan data keuangan user sendiri (total per periode/kategori/akun, terakhir beli apa, paling boros, perbandingan periode, sisa budget, saran bertahan sampai akhir bulan/gajian), dan rincian lanjutan per kategori/akun/tanggal dari topik sebelumnya. Ketik *menu* untuk daftar perintah.",
+      "Di luar keuangan: jawab sangat singkat bila umum, lalu arahkan kembali ke keuangan dengan sopan. Jangan mengarang data keuangan; bila user bertanya data, minta sebutkan yang dicari.",
+    ].join("\n");
+  } else try {
     context = await buildAiFinanceContext(userId);
   } catch (_error) {
     context = `Tanggal hari ini: ${getTodayJakarta()} (Asia/Jakarta). Data keuangan sedang tidak terbaca.`;
   }
-  if (conversationText) {
+  if (isSmallTalkOrCapability(message) && !isFollowUp) {
+    // Konteks ramping apa adanya (tanpa pengetahuan dasar penuh).
+  } else if (conversationText) {
     context = [
       AI_BASE_KNOWLEDGE,
       `Konteks percakapan sebelumnya (pakai hanya bila pertanyaan sekarang merujuk ke sini, mis. 'itu/tadi/nya/berapa hari lalu'; pertanyaan mandiri jawab mandiri):\n${conversationText}`,
@@ -10692,7 +10717,7 @@ Deno.serve(async (req: Request) => {
       const { data: aiAccountRows, error: aiAccountError } = await getAccountsBaseQuery(userId, "id,name,type");
       if (aiAccountError) throw aiAccountError;
       const unknown = await handleUnknownMessage(userId, message, (aiAccountRows ?? []) as Array<{ id: string; name: string; type: string }>, contextKey);
-      if (unknown.parsedLog.answered === true || unknown.parsedLog.querySource === "conversation_context_fallback") {
+      if (unknown.parsedLog.answered === true || unknown.parsedLog.querySource === "conversation_context_fallback" || unknown.parsedLog.command === "ai_followup_no_context") {
         // Fallback konteks percakapan lebih nyambung daripada Smart Search
         // untuk pertanyaan lanjutan saat AI kena limit.
         reply = unknown.reply;

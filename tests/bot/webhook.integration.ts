@@ -1031,5 +1031,139 @@ Deno.test('forged gateway payload without valid signature is rejected and mutate
   assert(active().length === 0, 'forged payloads must not mutate finances');
   assert(replies.length === 0);
 });
+
+// ---- Bank kasus bahasa natural (tes awal rutin, mock AI 0 token) ----
+function bankSeed() {
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const ago = (n: number) => { const d = new Date(jakarta); d.setDate(jakarta.getDate() - n); return iso(d); };
+  db.categories.push(
+    { id: 'jajan-id', user_id: 'user-1', name: 'Jajan', type: 'expense' },
+    { id: 'bensin-id', user_id: 'user-1', name: 'Bensin', type: 'expense' },
+  );
+  db.transactions = [
+    { id: 'bk1', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 20000, date: ago(0), title: 'momoyo' },
+    { id: 'bk2', user_id: 'user-1', category_id: 'jajan-id', account_id: 'bank-id', type: 'expense', amount: 30000, date: ago(1), title: 'kopi' },
+    { id: 'bk3', user_id: 'user-1', category_id: 'bensin-id', account_id: 'cash-id', type: 'expense', amount: 45000, date: ago(6), title: 'pertalite' },
+    { id: 'bk4', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 100000, date: iso(new Date(jakarta.getFullYear(), jakarta.getMonth() - 1, 15)), title: 'makan bulan lalu' },
+  ];
+  return { jakarta, iso, ago };
+}
+Deno.test('bank: sapaan/kemampuan/luar cakupan satu tahap konteks ramping, tanpa filter sampah', async () => {
+  setup(); bankSeed();
+  for (const msg of ['halo kak', 'kamu bisa apa aja?', 'bisa bantu apa', 'siapa presiden indonesia', 'cuaca besok gimana']) {
+    aiCalls = [];
+    await send(msg);
+    assert(aiCalls.length === 1, `${msg} must be one-stage, got ${aiCalls.length}`);
+    assert(!aiCalls[0].question.startsWith('[QUERY_SPEC]'), msg);
+    assert(aiCalls[0].context.length < 2000, `${msg} context must stay slim, got ${aiCalls[0].context.length}`);
+    const filter = db.whatsapp_message_logs.at(-1).parsed.filter;
+    assert(!filter?.titleContains, `${msg} must not store garbage filter: ${JSON.stringify(filter)}`);
+  }
+  assert(active().length === 4, 'small talk must not mutate transactions');
+});
+Deno.test('bank: slang brp/bln/kmrn tidak jadi kata kunci filter, periode terbaca', async () => {
+  setup(); const { ago } = bankSeed();
+  aiSpecAnswer = '{"source":"none"}';
+  await send('brp pengeluaran bln ini');
+  let filter = db.whatsapp_message_logs.at(-1).parsed.filter;
+  assert(filter?.titleContains !== 'bln', JSON.stringify(filter));
+  await send('pengeluaran kmrn brp');
+  filter = db.whatsapp_message_logs.at(-1).parsed.filter;
+  assert(filter?.titleContains !== 'kmrn', JSON.stringify(filter));
+  assert(!filter || (filter.dateFrom === ago(1) && filter.periodLabel === 'kemarin'), JSON.stringify(filter));
+  await send('bandingkan bulan ini vs bulan lalu');
+  filter = db.whatsapp_message_logs.at(-1).parsed.filter;
+  assert(!filter?.titleContains, `comparison must not store title filter: ${JSON.stringify(filter)}`);
+});
+Deno.test('bank: obrolan mirip perintah tidak kena klarifikasi nominal', async () => {
+  setup(); bankSeed();
+  for (const msg of ['kemarin aku makan momoyo enak', 'tadi jajan kopi enak', 'makan siang tadi enak banget ya']) {
+    await send(msg);
+    assert(!latestReply().includes('nominalnya belum ada'), `${msg} -> ${latestReply()}`);
+  }
+  assert(active().length === 4, 'chat must not record transactions');
+  // Bentuk perintah tidak lengkap tetap klarifikasi, bukan AI.
+  aiCalls = [];
+  await send('makan cash');
+  assert(latestReply().includes('nominalnya belum ada'), latestReply());
+  assert(aiCalls.length === 0);
+});
+Deno.test('bank: follow-up ambigu tanpa konteks minta klarifikasi, tanpa AI', async () => {
+  for (const msg of ['detailnya dong', 'tolong rincikan', 'coba jabarkan', 'yang terbesar apa', 'totalnya']) {
+    setup();
+    await send(msg);
+    assert(latestReply().includes('Maksudnya yang mana'), `${msg} -> ${latestReply()}`);
+    assert(aiCalls.length === 0, `${msg} must not call AI without context`);
+  }
+});
+Deno.test('bank: varian breakdown dong/tolong nyambung ke topik sebelumnya', async () => {
+  setup(); bankSeed();
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', type: 'expense', groupBy: 'none', metric: 'sum', limit: 5 });
+  aiAnswerText = 'Total pengeluaran bulan ini Rp95.000.';
+  await send('total pengeluaran bulan ini berapa');
+  for (const [msg, label] of [['per kategori dong', 'per kategori'], ['breakdown per akun dong', 'per akun'], ['detailnya dong', 'per kategori']] as const) {
+    aiCalls = [];
+    aiAnswerText = `Rincian ${label} bulan ini dari data.`;
+    await send(msg);
+    assert(aiCalls.length === 1, `${msg} must be one breakdown call, got ${aiCalls.length}`);
+    assert(aiCalls[0].context.includes(`Rincian pengeluaran ${label} bulan ini`), `${msg}: ${aiCalls[0].context}`);
+    assert(db.whatsapp_message_logs.at(-1).parsed.topicQuestion === 'total pengeluaran bulan ini berapa', msg);
+  }
+});
+Deno.test('bank: ganti topik eksplisit melepas filter Momoyo + periode lama', async () => {
+  setup(); const { ago } = bankSeed();
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', titleContains: 'momoyo', type: 'expense', groupBy: 'none', metric: 'sum', limit: 5 });
+  aiAnswerText = 'Total Momoyo bulan ini Rp20.000.';
+  await send('total momoyo bulan ini');
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', category: 'Jajan', type: 'expense', dateFrom: ago(1), dateTo: ago(1), groupBy: 'none', metric: 'sum', limit: 5 });
+  aiAnswerText = 'Jajan kemarin Rp30.000 (kopi).';
+  await send('jajan kmrn totalnya brp');
+  const ctx = aiCalls.at(-1)!.context;
+  const resultLine = ctx.split('\n').find((l: string) => l.startsWith('Hasil query database')) ?? '';
+  assert(!resultLine.includes('momoyo'), `carried Momoyo must not narrow new topic: ${resultLine}`);
+  assert(ctx.includes('kopi') && ctx.includes('30.000'), ctx);
+  assert(latestReply().includes('30.000'), latestReply());
+});
+Deno.test('bank: follow-up per kategori menghormati periode 7 hari terakhir dan minggu lalu', async () => {
+  setup(); bankSeed();
+  aiSpecAnswer = '{"source":"none"}';
+  aiAnswerText = 'Pengeluaran 7 hari terakhir Rp95.000.';
+  await send('pengeluaran 7 hari terakhir berapa');
+  aiCalls = []; aiAnswerText = 'Per kategori 7 hari terakhir.';
+  await send('per kategori');
+  assert(aiCalls[0].context.includes('per kategori 7 hari terakhir'), aiCalls[0].context);
+  setup(); bankSeed();
+  aiSpecAnswer = '{"source":"none"}';
+  aiAnswerText = 'Pengeluaran minggu lalu dari data.';
+  await send('total pengeluaran minggu lalu berapa');
+  aiCalls = []; aiAnswerText = 'Per kategori minggu lalu.';
+  await send('per kategori');
+  assert(aiCalls[0].context.includes('per kategori minggu lalu'), aiCalls[0].context);
+});
+Deno.test('bank: data kosong jujur, hasil query kosong dinyatakan ke AI dan fallback', async () => {
+  setup();
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', titleContains: 'momoyo', type: 'expense', dateFrom: iso(new Date(jakarta.getFullYear(), jakarta.getMonth(), 1)), dateTo: iso(jakarta), groupBy: 'none', metric: 'sum', limit: 5 });
+  aiAnswerText = 'Belum ada transaksi Momoyo bulan ini, kosong.';
+  await send('total momoyo bulan ini');
+  const ctx = aiCalls.at(-1)!.context;
+  assert(ctx.includes('Kosong, tidak ada transaksi yang cocok'), ctx);
+  assert(ctx.includes('Bila hasil query kosong, katakan kosong'), ctx);
+  aiOK = false;
+  await send('per kategori');
+  assert(latestReply().includes('Belum ada'), latestReply());
+  assert(!/Rp[1-9]/.test(latestReply()), `empty fallback must not invent amounts: ${latestReply()}`);
+});
+Deno.test('bank: saran bertahan slang sampe gajian satu panggilan fakta pasti', async () => {
+  setup(); bankSeed();
+  aiAnswerText = 'Saldo dan batas aman harianmu cukup bila Jajan ditekan.';
+  await send('uangku cukup ga sampe akhir bulan');
+  assert(aiCalls.length === 1, `survival slang must be one call, got ${aiCalls.length}`);
+  assert(aiCalls[0].context.includes('Fakta pasti'), aiCalls[0].context);
+  assert(aiCalls[0].context.includes('Batas aman'), aiCalls[0].context);
+});
+
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });
