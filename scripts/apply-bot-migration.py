@@ -53,7 +53,7 @@ def rotate_ai_secret(token, project):
         setup = urllib.request.Request(
             "https://n8n.bydrz.app/webhook/hematwoi-ai-setup",
             data=json.dumps({"secret": secret, "projectRef": project}).encode(),
-            headers={"Content-Type": "application/json", "x-supabase-access-token": token},
+            headers={"Content-Type": "application/json", "x-supabase-access-token": token, "User-Agent": "hematwoi-deploy/1.0"},
             method="POST",
         )
         with urllib.request.urlopen(setup, timeout=30) as response:
@@ -74,8 +74,10 @@ def rotate_ai_secret(token, project):
                 raise RuntimeError(f"Supabase secrets returned HTTP {response.status}")
             response.read()
         print("HematWoi AI shared secret rotated (n8n + Supabase).")
+    except urllib.error.HTTPError as error:
+        print(f"WARNING: HematWoi AI secret rotation failed: HTTP {error.code} from {error.url.split('/')[2]}")
     except Exception as error:  # noqa: BLE001 - deploy must not fail on AI setup
-        print(f"WARNING: HematWoi AI secret rotation failed: {type(error).__name__}")
+        print(f"WARNING: HematWoi AI secret rotation failed: {type(error).__name__}: {error}")
 
 
 if __name__ == "__main__":
