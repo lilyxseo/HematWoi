@@ -581,5 +581,48 @@ Deno.test('greeting stays one-stage without query spec', async () => {
   assert(aiCalls.length === 1, `halo must be one-stage, got ${aiCalls.length}`);
   assert(!aiCalls[0].question.startsWith('[QUERY_SPEC]'));
 });
+
+Deno.test('terakhir beli bensin goes to AI dynamic query, finds old pertalite', async () => {
+  setup();
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const daysAgo = (n: number) => { const d = new Date(jakarta); d.setDate(jakarta.getDate() - n); return iso(d); };
+  // Kategori bernama Bensin: dulu pesan ini dianggap perintah catat tidak
+  // lengkap sehingga AI tidak pernah dipanggil dan jatuh ke Smart Search.
+  db.categories.push({ id: 'bensin-id', user_id: 'user-1', name: 'Bensin', type: 'expense' });
+  db.transactions = [
+    { id: 'p1', user_id: 'user-1', category_id: 'bensin-id', account_id: 'cash-id', type: 'expense', amount: 50000, date: daysAgo(60), title: 'pertalite' },
+    { id: 'p0', user_id: 'user-1', category_id: 'bensin-id', account_id: 'cash-id', type: 'expense', amount: 40000, date: daysAgo(90), title: 'bensin' },
+    ...[1, 2, 3, 4, 5, 6].map((n) => ({ id: `x${n}`, user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 10000 * n, date: daysAgo(n), title: `makan ${n}` })),
+  ];
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', titleContains: 'bensin', type: 'expense', dateFrom: daysAgo(365), dateTo: daysAgo(0), groupBy: 'none', metric: 'sum', sort: 'date', order: 'desc', limit: 5 });
+  const response = await send('terakhir beli bensin');
+  assert(response.status === 200);
+  assert(aiCalls.length === 2, `expected two-stage AI, got ${aiCalls.length}`);
+  assert(aiCalls[0].question.startsWith('[QUERY_SPEC]'));
+  assert(aiCalls[0].context.includes('terakhir'), aiCalls[0].context);
+  const ctx = aiCalls.at(-1)!.context;
+  assert(ctx.includes('Hasil query database'), ctx);
+  assert(ctx.includes('terbaru dulu'), ctx);
+  assert(ctx.includes(`${daysAgo(60)} pertalite`), ctx);
+  assert(ctx.indexOf('pertalite') < ctx.indexOf(`${daysAgo(90)} bensin`), ctx);
+  assert(!latestReply().includes('Smart Search'), latestReply());
+  assert(active().length === 8, 'AI path must not mutate transactions');
+});
+Deno.test('terakhir beli bensin fallback finds pertalite when AI is down', async () => {
+  setup(); aiOK = false;
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const daysAgo = (n: number) => { const d = new Date(jakarta); d.setDate(jakarta.getDate() - n); return iso(d); };
+  db.categories.push({ id: 'bensin-id', user_id: 'user-1', name: 'Bensin', type: 'expense' });
+  db.transactions = [
+    { id: 'p1', user_id: 'user-1', category_id: 'bensin-id', account_id: 'cash-id', type: 'expense', amount: 50000, date: daysAgo(60), title: 'pertalite' },
+    ...[1, 2, 3, 4, 5, 6].map((n) => ({ id: `x${n}`, user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 10000 * n, date: daysAgo(n), title: `makan ${n}` })),
+  ];
+  const response = await send('terakhir beli bensin');
+  assert(response.status === 200);
+  assert(latestReply().includes('pertalite'), latestReply());
+  assert(!latestReply().includes('Belum ada transaksi'), latestReply());
+});
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });

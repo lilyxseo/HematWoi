@@ -6,7 +6,7 @@
 
 export type AiAnswer = { ok: true; answer: string } | { ok: false; reason: string };
 
-const QUESTION_WORDS = /\b(berapa|kenapa|mengapa|gimana|bagaimana|apa|apakah|kapan|mana|siapa|saran|tips|menurutmu|jelaskan|tolong|bisakah|bolehkah|haruskah|boros|hemat|aman|rekomendasi|paling|terbesar|terboros|terbanyak|tersering)\b/;
+const QUESTION_WORDS = /\b(berapa|kenapa|mengapa|gimana|bagaimana|apa|apakah|kapan|mana|siapa|saran|tips|menurutmu|jelaskan|tolong|bisakah|bolehkah|haruskah|boros|hemat|aman|rekomendasi|paling|terbesar|terboros|terbanyak|tersering|terakhir|total|rata-rata)\b/;
 
 export function looksLikeQuestion(text: string): boolean {
   const q = text.toLowerCase().trim();
@@ -16,7 +16,7 @@ export function looksLikeQuestion(text: string): boolean {
 // Frasa pertanyaan/analisis, mis. nilai perintah "kategori paling boros
 // minggu ini". Bentuk seperti ini bukan nama kategori/akun, jadi harus
 // dijawab AI, bukan dicari sebagai nama kategori.
-const ANALYSIS_PHRASES = /\b(paling|terbesar|terboros|terbanyak|tersering|boros|berapa|kenapa|mengapa|gimana|bagaimana|apa|apakah|mana|kapan)\b|\b(minggu|bulan|hari|tahun) (ini|lalu|kemarin)\b/;
+const ANALYSIS_PHRASES = /\b(paling|terbesar|terboros|terbanyak|tersering|boros|berapa|kenapa|mengapa|gimana|bagaimana|apa|apakah|mana|kapan|terakhir|total|rata-rata)\b|\b(minggu|bulan|hari|tahun) (ini|lalu|kemarin)\b/;
 
 export function looksLikeAnalysisQuestion(text: string): boolean {
   const q = text.toLowerCase().trim();
@@ -33,7 +33,10 @@ export function looksLikeIncompleteCommand(
   knownNames: string[],
 ): boolean {
   const q = text.toLowerCase().trim();
-  if (!q || looksLikeQuestion(q)) return false;
+  // Pertanyaan temporal/analitis ("terakhir beli bensin", "total makan
+  // bulan lalu") bukan perintah catat tidak lengkap walau menyebut nama
+  // kategori/akun — harus dijawab AI, bukan klarifikasi/Smart Search.
+  if (!q || looksLikeQuestion(q) || looksLikeAnalysisQuestion(q)) return false;
   if (COMMAND_STARTERS.test(q)) return true;
   const words = q.split(/\s+/).filter(Boolean);
   if (words.length > 5) return false;
@@ -93,13 +96,14 @@ export type AiQuerySpec = {
   groupBy: "none" | "day" | "category" | "title" | "account" | "month" | "weekday";
   metric: "sum" | "count" | "avg" | "max" | "min";
   order: "desc" | "asc";
+  sort?: "date" | "amount"; // date = terbaru dulu (pertanyaan "terakhir ...")
   limit: number;
 };
 
 const QUERY_SOURCES = new Set(["transactions", "goals", "debts", "subscriptions", "budgets", "accounts", "none"]);
 const QUERY_GROUP_BY = new Set(["none", "day", "category", "title", "account", "month", "weekday"]);
 const QUERY_METRICS = new Set(["sum", "count", "avg", "max", "min"]);
-const QUERY_KEYS = new Set(["source", "dateFrom", "dateTo", "category", "account", "titleContains", "type", "weekday", "groupBy", "metric", "order", "limit"]);
+const QUERY_KEYS = new Set(["source", "dateFrom", "dateTo", "category", "account", "titleContains", "type", "weekday", "groupBy", "metric", "order", "sort", "limit"]);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function cleanShortString(value: unknown): string | undefined | null {
@@ -127,6 +131,8 @@ export function validateAiQuerySpec(raw: unknown): AiQuerySpec | null {
   const order = String(obj.order ?? "desc");
   if (!QUERY_GROUP_BY.has(groupBy) || !QUERY_METRICS.has(metric)) return null;
   if (order !== "desc" && order !== "asc") return null;
+  const sort = obj.sort === undefined || obj.sort === null || obj.sort === "" ? undefined : String(obj.sort);
+  if (sort !== undefined && sort !== "date" && sort !== "amount") return null;
   const dateFrom = obj.dateFrom === undefined || obj.dateFrom === null || obj.dateFrom === "" ? undefined : String(obj.dateFrom);
   const dateTo = obj.dateTo === undefined || obj.dateTo === null || obj.dateTo === "" ? undefined : String(obj.dateTo);
   if ((dateFrom && !DATE_RE.test(dateFrom)) || (dateTo && !DATE_RE.test(dateTo))) return null;
@@ -154,7 +160,7 @@ export function validateAiQuerySpec(raw: unknown): AiQuerySpec | null {
     type: type as AiQuerySpec["type"], weekday,
     groupBy: groupBy as AiQuerySpec["groupBy"],
     metric: metric as AiQuerySpec["metric"],
-    order, limit,
+    order, sort: sort as AiQuerySpec["sort"], limit,
   };
 }
 
@@ -188,8 +194,8 @@ export function buildAiQuerySpecPrompt(
     context: [
       `Tanggal hari ini: ${today} (Asia/Jakarta).`,
       "Skema query yang diizinkan (JSON):",
-      '{"source":"transactions|goals|debts|subscriptions|budgets|accounts|none","dateFrom":"YYYY-MM-DD","dateTo":"YYYY-MM-DD","category":"nama kategori","account":"nama akun","titleContains":"kata pada judul","type":"expense|income","weekday":0,"groupBy":"none|day|category|title|account|month|weekday","metric":"sum|count|avg|max|min","order":"desc|asc","limit":10}',
-      "Aturan: weekday 0=Minggu,1=Senin,2=Selasa,3=Rabu,4=Kamis,5=Jumat,6=Sabtu. dateFrom/dateTo inklusif, maks rentang 366 hari; untuk 'bulan lalu' pakai tanggal 1 sampai akhir bulan lalu, 'sebulan terakhir/30 hari' pakai 30 hari terakhir, 'minggu ini' Senin minggu ini sampai hari ini, tanpa keterangan waktu pakai 30 hari terakhir. category/account hanya bila user menyebut kategori/akun tertentu. titleContains untuk item tertentu mis. kopi. groupBy day untuk 'hari apa paling banyak', category untuk per kategori, title untuk per item, weekday untuk per hari dalam seminggu. metric max untuk transaksi/hari terbesar. Bila pertanyaan tidak butuh data (sapaan/umum), source=none. Field yang tidak perlu boleh dihilangkan.",
+      '{"source":"transactions|goals|debts|subscriptions|budgets|accounts|none","dateFrom":"YYYY-MM-DD","dateTo":"YYYY-MM-DD","category":"nama kategori","account":"nama akun","titleContains":"kata pada judul","type":"expense|income","weekday":0,"groupBy":"none|day|category|title|account|month|weekday","metric":"sum|count|avg|max|min","order":"desc|asc","sort":"date|amount","limit":10}',
+      "Aturan: weekday 0=Minggu,1=Senin,2=Selasa,3=Rabu,4=Kamis,5=Jumat,6=Sabtu. dateFrom/dateTo inklusif, maks rentang 366 hari; untuk 'bulan lalu' pakai tanggal 1 sampai akhir bulan lalu, 'sebulan terakhir/30 hari' pakai 30 hari terakhir, 'minggu ini' Senin minggu ini sampai hari ini, tanpa keterangan waktu pakai 30 hari terakhir, KECUALI pertanyaan 'terakhir/kapan terakhir ...' yang harus memakai 366 hari terakhir (dateFrom = hari ini dikurangi 365 hari), sort=date, order=desc, groupBy=none, limit=5, titleContains=item yang ditanya, supaya transaksi terakhir ketemu walau sudah lama. Untuk bensin/BBM cukup titleContains=bensin, backend memperluas sinonimnya (pertalite/pertamax/solar/dll). category/account hanya bila user menyebut kategori/akun tertentu. titleContains untuk item tertentu mis. kopi. groupBy day untuk 'hari apa paling banyak', category untuk per kategori, title untuk per item, weekday untuk per hari dalam seminggu. metric max untuk transaksi/hari terbesar. Bila pertanyaan tidak butuh data (sapaan/umum), source=none. Field yang tidak perlu boleh dihilangkan.",
       `Kategori yang ada: ${categoryNames.slice(0, 40).join(", ") || "-"}`,
       `Akun yang ada: ${accountNames.slice(0, 20).join(", ") || "-"}`,
     ].join("\n"),

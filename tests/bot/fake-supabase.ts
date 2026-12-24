@@ -31,7 +31,20 @@ class Query {
   gte(key: string, value: any) { this.filters.push(row => row[key] >= value); return this; }
   lte(key: string, value: any) { this.filters.push(row => row[key] <= value); return this; }
   lt(key: string, value: any) { this.filters.push(row => row[key] < value); return this; }
-  or(_value: string) { return this; }
+  or(value: string) {
+    // Dukung pola yang dipakai webhook: category_id.eq.<id>,title.ilike.%kata%
+    const parts = value.split(/,(?=[a-z_]+\.(?:eq|ilike)\.)/);
+    const preds = parts.map(part => {
+      const m = part.match(/^([a-z_]+)\.(eq|ilike)\.(.+)$/);
+      if (!m) return (_row: Row) => false;
+      const [, key, op, raw] = m;
+      if (op === 'eq') return (row: Row) => String(row[key] ?? '') === raw;
+      const needle = raw.replace(/%/g, '').toLowerCase();
+      return (row: Row) => String(row[key] ?? '').toLowerCase().includes(needle);
+    });
+    this.filters.push(row => preds.some(fn => fn(row)));
+    return this;
+  }
   order(key: string, options: { ascending: boolean } = { ascending: true }) { this.orders.push({key, ascending: options.ascending}); return this; }
   limit(max: number) { this.max = max; return this; }
   range(start: number, end: number) { this.max = end - start + 1; return this; }

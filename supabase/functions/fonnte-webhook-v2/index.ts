@@ -1993,13 +1993,32 @@ function extractSearchKeyword(question: string): string {
     .trim();
 }
 
-async function findLastTransactionByKeyword(userId: string, keyword: string): Promise<Record<string, JsonValue> | null> {
-  let q = supabase.from("transactions").select("id,date,title,amount,category_id,account_id").eq("user_id", userId).eq("type", "expense").order("date", { ascending: false }).order("inserted_at", { ascending: false }).limit(5);
+// Sinonim item yang judul transaksinya sering beda dari kata user,
+// mis. tanya "bensin" tapi judulnya "pertalite". Daftar tetap internal,
+// bukan input user, aman dipakai di filter or().
+const TITLE_SYNONYMS: Record<string, string[]> = {
+  bensin: ["bensin", "bbm", "pertalite", "pertamax", "solar", "dexlite", "pertamina dex"],
+  bbm: ["bensin", "bbm", "pertalite", "pertamax", "solar", "dexlite", "pertamina dex"],
+};
+function titleKeywordVariants(keyword: string): string[] {
+  const k = keyword.toLowerCase().trim();
+  return TITLE_SYNONYMS[k] ?? [k];
+}
+
+async function findLastTransactionByKeyword(userId: string, keyword: string, categoryId?: string | null): Promise<Record<string, JsonValue> | null> {
+  let q = supabase.from("transactions").select("id,date,title,amount,category_id,account_id").eq("user_id", userId).eq("type", "expense");
   q = (await applyTransactionNotDeleted(q)).query;
-  const { data, error } = await q;
+  const variants = titleKeywordVariants(keyword).filter(Boolean);
+  if (categoryId && variants.length > 0) {
+    q = q.or(`category_id.eq.${categoryId},${variants.map((v) => `title.ilike.%${v}%`).join(",")}`);
+  } else if (categoryId) {
+    q = q.eq("category_id", categoryId);
+  } else if (variants.length > 0) {
+    q = q.or(variants.map((v) => `title.ilike.%${v}%`).join(","));
+  }
+  const { data, error } = await q.order("date", { ascending: false }).order("inserted_at", { ascending: false }).limit(1);
   if (error) throw error;
-  const row = (data ?? []).find((x) => normalizeText(String((x as Record<string, JsonValue>).title ?? "")).includes(keyword));
-  return (row as Record<string, JsonValue>) ?? null;
+  return (((data ?? [])[0] as Record<string, JsonValue>) ?? null);
 }
 async function getTotalByKeyword(userId: string, keyword: string, period: { startDate: string; endDate: string }): Promise<{ total: number; count: number }> {
   let q = supabase.from("transactions").select("title,amount").eq("user_id", userId).eq("type", "expense").gte("date", period.startDate).lte("date", period.endDate);
@@ -3842,7 +3861,12 @@ async function executeAiQuerySpec(
     if (!acc) return `Hasil query database (spec: ${specText}):\nKosong, akun "${spec.account}" tidak ditemukan di data user.`;
     query = query.eq("account_id", acc.id);
   }
-  if (spec.titleContains) query = query.ilike("title", `%${spec.titleContains}%`);
+  if (spec.titleContains) {
+    const variants = titleKeywordVariants(spec.titleContains);
+    query = variants.length > 1
+      ? query.or(variants.map((v) => `title.ilike.%${v}%`).join(","))
+      : query.ilike("title", `%${spec.titleContains}%`);
+  }
   const { data, error } = await query.order("date", { ascending: false }).limit(5000);
   if (error) throw error;
 
@@ -3900,10 +3924,13 @@ async function executeAiQuerySpec(
     }
   } else {
     lines.push(`Nilai metrik ${spec.metric}: ${metricText(amounts)}.`);
+    const byDate = spec.sort === "date";
     const top = [...txs]
-      .sort((a, b) => (Number(b.amount ?? 0) - Number(a.amount ?? 0)) * (spec.order === "asc" ? -1 : 1))
+      .sort((a, b) => byDate
+        ? String(b.date).localeCompare(String(a.date)) * (spec.order === "asc" ? -1 : 1)
+        : (Number(b.amount ?? 0) - Number(a.amount ?? 0)) * (spec.order === "asc" ? -1 : 1))
       .slice(0, Math.min(spec.limit, 10));
-    lines.push("Transaksi terkait:");
+    lines.push(byDate ? "Transaksi terkait (terbaru dulu):" : "Transaksi terkait:");
     for (const t of top) {
       lines.push(`- ${String(t.date)} ${String(t.title ?? "-")} ${formatIDR(Number(t.amount ?? 0))} (kategori ${categoryNames.get(String(t.category_id ?? "")) ?? "-"}, akun ${accountNames.get(String(t.account_id ?? "")) ?? "-"})`);
     }
@@ -9094,7 +9121,7 @@ async function handleSmartSearch(userId: string, question: string): Promise<{ re
   }
 
   if (intent === "LAST_TRANSACTION") {
-    const tx = await findLastTransactionByKeyword(userId, keyword);
+    const tx = await findLastTransactionByKeyword(userId, keyword, category?.id ?? null);
     if (!tx) return { reply: `🔎 Smart Search\n\nBelum ada transaksi "${keyword}" di data kamu.`, parsedLog: { command: "smart_search", intent, keyword, period } };
     const [{ data: cat }, { data: acc }] = await Promise.all([
       supabase.from("categories").select("name").eq("id", String(tx.category_id ?? "")).maybeSingle(),
