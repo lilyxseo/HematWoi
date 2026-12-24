@@ -802,6 +802,94 @@ Deno.test('survival advice + rata-rata + per kategori sequence (laporan 18.42-18
   assert(latestReply().includes('Batas aman'), latestReply());
   assert(active().length === 4, 'AI path must not mutate transactions');
 });
+Deno.test('follow-up Momoyo per tanggal: filter terbawa, list 1-24 lengkap terurut, total sama (laporan 23.34)', async () => {
+  setup();
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const thisMonthDay = (day: number) => iso(new Date(jakarta.getFullYear(), jakarta.getMonth(), day));
+  const todayDay = jakarta.getDate();
+  // Momoyo: 20rb (tgl 2) + 15rb+10rb (tgl 5) + 25rb (tgl min(24,hari ini)
+  // bila bukan tgl 2/5) = total diketahui persis. Pengeluaran lain besar
+  // di tanggal yang sama TIDAK boleh ikut terhitung.
+  const momoyo = [
+    { id: 'm1', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 20000, date: thisMonthDay(2), title: 'momoyo' },
+    { id: 'm2', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 15000, date: thisMonthDay(5), title: 'Momoyo' },
+    { id: 'm3', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 10000, date: thisMonthDay(5), title: 'momoyo matcha' },
+  ];
+  const lastMomoyoDay = Math.min(24, todayDay);
+  if (lastMomoyoDay !== 2 && lastMomoyoDay !== 5) {
+    momoyo.push({ id: 'm4', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 25000, date: thisMonthDay(lastMomoyoDay), title: 'momoyo' });
+  }
+  const momoyoTotal = momoyo.reduce((sum, t) => sum + t.amount, 0);
+  const momoyoTotalText = `Rp${momoyoTotal.toLocaleString('id-ID')}`;
+  db.transactions = [
+    ...momoyo,
+    { id: 'o1', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 500000, date: thisMonthDay(2), title: 'makan besar' },
+    { id: 'o2', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 300000, date: thisMonthDay(5), title: 'belanja' },
+    { id: 'o3', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 999000, date: thisMonthDay(1), title: 'servis motor' },
+  ];
+  const txCountBefore = active().length;
+  // 1) "total momoyo bulan ini" lewat AI dua tahap.
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', titleContains: 'momoyo', type: 'expense', dateFrom: thisMonthDay(1), dateTo: iso(jakarta), groupBy: 'none', metric: 'sum', limit: 10 });
+  aiAnswerText = `Total Momoyo bulan ini ${momoyoTotalText} (${momoyo.length} transaksi).`;
+  await send('total momoyo bulan ini');
+  assert(latestReply().includes(momoyoTotalText), latestReply());
+  const stage2Ctx = aiCalls.at(-1)!.context;
+  assert(stage2Ctx.includes('momoyo') && stage2Ctx.includes(momoyoTotalText.replace('Rp', '')), stage2Ctx);
+  // Filter terstruktur tersimpan di konteks percakapan.
+  const savedFilter = db.whatsapp_message_logs.at(-1).parsed.filter;
+  assert(savedFilter?.titleContains === 'momoyo', JSON.stringify(savedFilter));
+  // 2) "jabarkan tanggal nya dari awal sampai sekarang": AI tahap-1
+  //    disimulasikan membuang filter (spec semua pengeluaran) — jawaban
+  //    tetap harus Momoyo per tanggal 1..hari ini, lengkap + terurut.
+  aiCalls = [];
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', type: 'expense', groupBy: 'day', metric: 'sum', order: 'desc', limit: 10 });
+  aiAnswerText = 'Rincian semua pengeluaran (salah, tidak boleh terkirim).';
+  await send('jabarkan tanggal nya dari awal sampai sekarang');
+  let reply = latestReply();
+  assert(reply.includes('Momoyo per tanggal'), reply);
+  assert(!reply.includes('semua pengeluaran'), reply);
+  assert(!reply.includes('500.000') && !reply.includes('999.000'), reply);
+  let dateLines = reply.split('\n').filter((l: string) => l.startsWith('• '));
+  assert(dateLines.length === todayDay, `expected ${todayDay} date lines, got ${dateLines.length}: ${reply}`);
+  assert(dateLines[0].includes('1 ') && dateLines[0].includes('Rp0'), dateLines[0]);
+  assert(dateLines[1].includes('2 ') && dateLines[1].includes('Rp20.000'), dateLines[1]);
+  assert(dateLines[4].includes('5 ') && dateLines[4].includes('Rp25.000'), dateLines[4]);
+  assert(reply.includes(`Total: ${momoyoTotalText}`), reply);
+  // 3) "bikin list tanggal nya 1-24 berikut jumlah pengeluaran nya":
+  //    konteks sesudah jawaban rincian tetap Momoyo, list persis 1-24.
+  await send('bikin list tanggal nya 1-24 berikut jumlah pengeluaran nya');
+  reply = latestReply();
+  assert(reply.includes('Momoyo per tanggal'), reply);
+  dateLines = reply.split('\n').filter((l: string) => l.startsWith('• '));
+  assert(dateLines.length === 24, `expected 24 date lines, got ${dateLines.length}: ${reply}`);
+  for (let day = 1; day <= 24; day++) {
+    assert(dateLines[day - 1].includes(`${day} `), `line ${day}: ${dateLines[day - 1]}`);
+  }
+  const zeroLines = dateLines.filter((l: string) => l.includes('Rp0'));
+  assert(zeroLines.length > 0 && zeroLines.every((l: string) => l.includes('tidak ada transaksi')), reply);
+  assert(reply.includes(`Total: ${momoyoTotalText}`), reply);
+  assert(!reply.includes('500.000') && !reply.includes('300.000') && !reply.includes('999.000'), reply);
+  // Jumlah per tanggal yang tampil = total Momoyo sebelumnya.
+  const shownSum = dateLines.reduce((sum: number, l: string) => {
+    const m = l.match(/Rp([\d.]+)/);
+    return sum + (m ? Number(m[1].replace(/\./g, '')) : 0);
+  }, 0);
+  assert(shownSum === momoyoTotal, `per-date sum ${shownSum} != momoyo total ${momoyoTotal}`);
+  assert(active().length === txCountBefore, 'follow-up must not mutate transactions');
+  // 4) Konteks lama tanpa filter tersimpan (sebelum perbaikan): filter
+  //    diturunkan dari pertanyaan topik "total momoyo bulan ini".
+  const lastLog = db.whatsapp_message_logs.at(-1);
+  lastLog.parsed = { command: 'ai_unknown_question', answered: true, question: 'total momoyo bulan ini', answer: `Total Momoyo bulan ini ${momoyoTotalText}.`, dates: [] };
+  await send('jabarkan tanggal nya dari awal sampai sekarang');
+  reply = latestReply();
+  assert(reply.includes('Momoyo per tanggal') && reply.includes(`Total: ${momoyoTotalText}`), reply);
+  // 5) Reset eksplisit tetap dihormati: semua pengeluaran per tanggal.
+  await send('bikin list tanggal semua pengeluaran bulan ini');
+  reply = latestReply();
+  assert(!reply.includes('Momoyo per tanggal'), reply);
+  assert(reply.includes('999.000') || reply.includes('1.000.000') || reply.includes('Rp1'), reply);
+});
 Deno.test('AI replies are post-processed into pure WhatsApp format (laporan 21.30-21.32)', async () => {
   setup();
   const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
