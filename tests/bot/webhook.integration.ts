@@ -361,8 +361,10 @@ Deno.test('unknown question falls back honestly when AI is unreachable', async (
   const response = await send('gimana caranya biar lebih hemat?');
   assert(response.status === 200);
   assert(aiCalls.length >= 1);
-  assert(latestReply().includes('AI sedang tidak bisa menjawab'), latestReply());
-  assert(latestReply().includes('menu'));
+  // Pertanyaan saran hemat kini punya jaring pengaman deterministik:
+  // AI mati pun tetap dijawab dari data, bukan pesan gagal generik.
+  assert(latestReply().includes('Bertahan sampai akhir bulan'), latestReply());
+  assert(!latestReply().includes('AI sedang tidak bisa menjawab'), latestReply());
 });
 Deno.test('unknown weekly question gets weekly per-category context and direct-answer instruction', async () => {
   setup();
@@ -718,6 +720,65 @@ Deno.test('follow-up when AI down falls back to conversation context', async () 
   assert(response.status === 200);
   assert(latestReply().includes('Total kopi terakhir Rp20.000'), latestReply());
   assert(!latestReply().includes('Maaf, AI sedang tidak bisa menjawab'), latestReply());
+});
+Deno.test('survival advice + rata-rata + per kategori sequence (laporan 18.42-18.43)', async () => {
+  setup();
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const thisMonth = (day: number) => iso(new Date(jakarta.getFullYear(), jakarta.getMonth(), Math.min(day, jakarta.getDate())));
+  db.categories.push({ id: 'jajan-id', user_id: 'user-1', name: 'Jajan', type: 'expense' });
+  db.transactions = [
+    { id: 'g1', user_id: 'user-1', category_id: 'food-id', account_id: 'bank-id', type: 'income', amount: 5000000, date: thisMonth(1), title: 'gaji' },
+    { id: 'e1', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 600000, date: thisMonth(2), title: 'makan' },
+    { id: 'e2', user_id: 'user-1', category_id: 'jajan-id', account_id: 'cash-id', type: 'expense', amount: 300000, date: thisMonth(3), title: 'kopi' },
+    { id: 'e3', user_id: 'user-1', category_id: 'jajan-id', account_id: 'bank-id', type: 'expense', amount: 100000, date: thisMonth(4), title: 'snack' },
+  ];
+  // 1) Saran bertahan: AI bernalar dari fakta pasti backend, satu panggilan.
+  aiAnswerText = 'Dengan saldo dan rata-rata harianmu, jaga belanja di batas aman per hari dan tekan Jajan dulu karena itu yang paling fleksibel.';
+  await send('bagaimana agar saya bisa bertahan hingga akhir bulan');
+  assert(aiCalls.length === 1, `survival must be one AI call, got ${aiCalls.length}`);
+  assert(aiCalls[0].context.includes('Fakta pasti'), aiCalls[0].context);
+  assert(aiCalls[0].context.includes('Batas aman belanja'), aiCalls[0].context);
+  assert(aiCalls[0].context.includes('Bernalar'), aiCalls[0].context);
+  assert(aiCalls[0].context.length <= 8000, 'context must stay slim');
+  assert(latestReply().includes('batas aman'), latestReply());
+  assert(!latestReply().includes('tidak bisa menjawab'), latestReply());
+  // 2) Rata-rata bulan ini tetap dijawab (jalur umum dua tahap).
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', type: 'expense', groupBy: 'none', metric: 'avg', limit: 5 });
+  aiAnswerText = '*Rata-rata pengeluaran bulan ini:* per transaksi dan per hari dari data bulan ini.';
+  await send('rata rata pengeluaran bulan ini');
+  assert(latestReply().includes('Rata-rata'), latestReply());
+  // 3) Lanjutan pendek "per kategori": agregat deterministik + AI menyajikan.
+  aiCalls = [];
+  aiAnswerText = '*Per kategori bulan ini:* Makan terbesar, lalu Jajan. Jajan yang paling bisa ditekan.';
+  await send('per kategori');
+  assert(aiCalls.length === 1, `per kategori must be one AI call, got ${aiCalls.length}`);
+  assert(aiCalls[0].context.includes('Rincian pengeluaran per kategori bulan ini'), aiCalls[0].context);
+  assert(aiCalls[0].context.includes('Makan:') && aiCalls[0].context.includes('600.000'), aiCalls[0].context);
+  assert(aiCalls[0].context.includes('Jajan:') && aiCalls[0].context.includes('400.000'), aiCalls[0].context);
+  assert(!latestReply().includes('tidak bisa menjawab'), latestReply());
+  // 4) AI mati: jaring pengaman deterministik tetap menjawab keduanya.
+  aiOK = false;
+  await send('per akun');
+  assert(latestReply().includes('Rincian per akun'), latestReply());
+  assert(!latestReply().includes('tidak bisa menjawab'), latestReply());
+  await send('gimana biar hemat sampai gajian');
+  assert(latestReply().includes('Bertahan sampai akhir bulan'), latestReply());
+  assert(latestReply().includes('Batas aman'), latestReply());
+  assert(active().length === 4, 'AI path must not mutate transactions');
+});
+Deno.test('hypothetical and habit evaluation reach reasoning AI with slim context', async () => {
+  setup();
+  db.transactions = [
+    { id: 'e1', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 50000, date: '2026-12-20', title: 'kopi' },
+  ];
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', type: 'expense', groupBy: 'category', metric: 'sum', limit: 5 });
+  aiAnswerText = 'Kalau jajan dipotong 50%, kamu hemat separuh total jajan bulan ini; asumsinya pola lain tetap.';
+  await send('kalau saya kurangi jajan 50% bulan depan hemat berapa menurutmu');
+  assert(aiCalls.length >= 1, 'hypothetical must reach AI');
+  assert(aiCalls.at(-1)!.context.includes('Bernalar'), aiCalls.at(-1)!.context);
+  assert(aiCalls.at(-1)!.context.length <= 8000, 'stage-2 context must stay slim');
+  assert(latestReply().includes('50%'), latestReply());
 });
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });

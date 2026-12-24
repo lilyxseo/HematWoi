@@ -1,6 +1,6 @@
 import { detailedReceipt, parseHistoryDeleteCommand, parseAdjustCommand, quickEditAlias, selectPendingChoice, splitRecordingLines, correctCommandTypo, matchUniqueName } from "./recording.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
-import { AI_BASE_KNOWLEDGE, askHematWoiAi, buildAiQuerySpecPrompt, daysBetweenIso, extractAnswerDates, isDaysAgoFollowUp, looksLikeAnalysisQuestion, looksLikeFollowUp, looksLikeIncompleteCommand, needsDataQuery, parseAiQuerySpec, type AiQuerySpec } from "./ai.ts";
+import { AI_BASE_KNOWLEDGE, askHematWoiAi, breakdownFollowUpKind, buildAiQuerySpecPrompt, daysBetweenIso, extractAnswerDates, isDaysAgoFollowUp, isSurvivalAdviceQuestion, looksLikeAnalysisQuestion, looksLikeFollowUp, looksLikeIncompleteCommand, needsDataQuery, parseAiQuerySpec, type AiQuerySpec } from "./ai.ts";
 
 type JsonValue = string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[];
 
@@ -3590,7 +3590,7 @@ async function buildAiFinanceContext(userId: string): Promise<string> {
     getTransactionSummaryByRange(userId, week.weekStart, week.end),
     getTopExpenseCategoriesByRange(userId, week.weekStart, week.end, 8),
     getTransactionSummaryByRange(userId, prevWeekStart, week.weekStart),
-    supabase.from("transactions").select("date,title,amount,type").eq("user_id", userId).is("deleted_at", null).order("date", { ascending: false }).limit(8),
+    supabase.from("transactions").select("date,title,amount,type").eq("user_id", userId).is("deleted_at", null).order("date", { ascending: false }).limit(5),
     getMonthlyBudgetsByPeriod(userId, getBudgetPeriodRange("monthly", "current")).catch(() => []),
     getWeeklyBudgetsForContext(userId, week.weekStart, week.end).catch(() => []),
     supabase.from("transactions").select("date,title,amount,category_id")
@@ -3614,7 +3614,7 @@ async function buildAiFinanceContext(userId: string): Promise<string> {
 
   const itemLines = (items: AiItemStat[]) =>
     items.map((i) => `- ${i.title}: ${i.count}x, total ${formatIDR(i.total)}, kategori ${i.category}`).join("\n");
-  const items30 = aggregateAiItems(txs30, categoryNames, 10);
+  const items30 = aggregateAiItems(txs30, categoryNames, 6);
   const itemsWeek = aggregateAiItems(txsWeek, categoryNames, 5);
   const itemsMonth = aggregateAiItems(txsMonth, categoryNames, 5);
 
@@ -3676,8 +3676,8 @@ async function buildAiFinanceContext(userId: string): Promise<string> {
     catStats.set(name, stat);
   }
   const catStatsSorted = [...catStats.values()].sort((a, b) => b.total - a.total);
-  const catStatsShown = catStatsSorted.slice(0, 25);
-  const catStatsRest = catStatsSorted.slice(25);
+  const catStatsShown = catStatsSorted.slice(0, 12);
+  const catStatsRest = catStatsSorted.slice(12);
   const categoryStatLines = catStatsShown.map((s) => {
     const topDay = [...s.byDay.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? 1 : -1))[0];
     const avg = s.count > 0 ? s.total / s.count : 0;
@@ -3790,7 +3790,7 @@ async function buildAiFinanceContext(userId: string): Promise<string> {
       : "",
     recentLines ? `Transaksi terakhir:\n${recentLines}` : "Transaksi terakhir: belum ada transaksi tercatat.",
   ].filter(Boolean).join("\n");
-  return context.slice(0, 16000);
+  return context.slice(0, 7000);
 }
 
 // Eksekusi query spec AI yang sudah tervalidasi allowlist. Read-only,
@@ -3974,6 +3974,118 @@ function formatIndonesianDate(iso: string): string {
   return `${day} ${HISTORY_MONTH_NAMES[month - 1] ?? month} ${year}`;
 }
 
+// Periode yang dirujuk pertanyaan sebelumnya, untuk lanjutan rincian
+// ("per kategori" setelah "rata rata pengeluaran bulan ini").
+function periodFromConversation(question: string): { start: string; end: string; label: string } {
+  const q = question.toLowerCase();
+  const today = getTodayJakarta();
+  if (/bulan lalu/.test(q)) {
+    const prev = getPreviousMonthRangeJakarta();
+    return { start: prev.start, end: prev.end, label: "bulan lalu" };
+  }
+  if (/minggu lalu/.test(q)) {
+    const week = getWeekRangeJakarta();
+    return { start: shiftDateString(week.weekStart, -7), end: week.weekStart, label: "minggu lalu" };
+  }
+  if (/minggu ini/.test(q)) {
+    const week = getWeekRangeJakarta();
+    return { start: week.weekStart, end: shiftDateString(today, 1), label: "minggu ini" };
+  }
+  if (/30 hari|sebulan terakhir/.test(q)) {
+    return { start: shiftDateString(today, -29), end: shiftDateString(today, 1), label: "30 hari terakhir" };
+  }
+  const month = getMonthRangeJakarta();
+  return { start: month.start, end: shiftDateString(today, 1), label: "bulan ini" };
+}
+
+// Agregat pengeluaran per kategori/akun/hari/item pada periode, dihitung
+// deterministik dari data user. Dipakai sebagai angka pasti untuk AI dan
+// jaring pengaman bila AI gagal.
+async function buildBreakdownFacts(
+  userId: string,
+  kind: string,
+  period: { start: string; end: string; label: string },
+  categories: Array<{ id: string; name: string }>,
+  accounts: Array<{ id: string; name: string; type: string }>,
+): Promise<{ facts: string; fallbackReply: string }> {
+  const { data, error } = await supabase.from("transactions")
+    .select("date,title,amount,category_id,account_id")
+    .eq("user_id", userId).eq("type", "expense").is("deleted_at", null)
+    .gte("date", period.start).lt("date", period.end)
+    .order("date", { ascending: false }).limit(5000);
+  if (error) throw error;
+  const txs = (data ?? []) as Array<Record<string, JsonValue>>;
+  const catNames = new Map(categories.map((c) => [String(c.id), c.name]));
+  const accNames = new Map(accounts.map((a) => [String(a.id), a.name]));
+  const total = txs.reduce((sum, t) => sum + Number(t.amount ?? 0), 0);
+  const groupKind = kind === "detail" || kind === "largest" || kind === "smallest" ? "category" : kind;
+  const groups = new Map<string, { total: number; count: number }>();
+  for (const t of txs) {
+    const key = groupKind === "account" ? (accNames.get(String(t.account_id ?? "")) ?? "-")
+      : groupKind === "day" ? String(t.date)
+      : groupKind === "month" ? String(t.date).slice(0, 7)
+      : groupKind === "title" ? String(t.title ?? "-")
+      : (catNames.get(String(t.category_id ?? "")) ?? "-");
+    const g = groups.get(key) ?? { total: 0, count: 0 };
+    g.total += Number(t.amount ?? 0);
+    g.count += 1;
+    groups.set(key, g);
+  }
+  const sorted = [...groups.entries()].sort((a, b) => kind === "smallest" ? a[1].total - b[1].total : b[1].total - a[1].total);
+  const kindLabel = groupKind === "account" ? "akun" : groupKind === "day" ? "hari" : groupKind === "month" ? "bulan" : groupKind === "title" ? "item" : "kategori";
+  const lines = sorted.slice(0, 12).map(([name, g]) => {
+    const pct = total > 0 ? ` (${Math.round((g.total / total) * 100)}%)` : "";
+    return `- ${name}: ${formatIDR(g.total)}${pct}, ${g.count}x transaksi, rata-rata ${formatIDR(g.count ? g.total / g.count : 0)}/transaksi`;
+  });
+  const rest = sorted.slice(12);
+  if (rest.length > 0) lines.push(`- lainnya (${rest.length} ${kindLabel}): ${formatIDR(rest.reduce((sum, [, g]) => sum + g.total, 0))}`);
+  const header = `Rincian pengeluaran per ${kindLabel} ${period.label} (${period.start} s.d. ${shiftDateString(period.end, -1)}): total ${formatIDR(total)}, ${txs.length} transaksi.`;
+  const body = txs.length > 0 ? lines.join("\n") : "Belum ada pengeluaran tercatat pada periode ini.";
+  return {
+    facts: `${header}\n${body}`,
+    fallbackReply: `*Rincian per ${kindLabel} ${period.label}:*\n${body}\n\nTotal: ${formatIDR(total)} (${txs.length} transaksi).`,
+  };
+}
+
+// Fakta pasti untuk pertanyaan saran bertahan sampai akhir bulan/gajian:
+// saldo, sisa hari, rata-rata harian, kategori terbesar, batas aman harian.
+// AI yang bernalar menyusun saran dari angka ini; fallback deterministik
+// hanya bila AI benar-benar gagal.
+async function buildSurvivalFacts(userId: string): Promise<{ facts: string; fallbackReply: string }> {
+  const today = getTodayJakarta();
+  const month = getMonthRangeJakarta();
+  const [balance, monthSummary, topCats] = await Promise.all([
+    getRealtimeBalanceSummary(userId),
+    getTransactionSummaryByRange(userId, month.start, shiftDateString(today, 1)),
+    getTopExpenseCategoriesByRange(userId, month.start, shiftDateString(today, 1), 5),
+  ]);
+  const daysPassed = Math.max(1, month.daysPassed);
+  const daysLeft = Math.max(0, month.daysRemaining); // hari setelah hari ini
+  const daysToCover = daysLeft + 1; // termasuk hari ini
+  const avgDaily = monthSummary.expense / daysPassed;
+  const projected = avgDaily * daysToCover;
+  const safeDaily = balance.total > 0 ? balance.total / daysToCover : 0;
+  const enough = balance.total >= projected;
+  const topLines = topCats.map((c) => `- ${c.name}: ${formatIDR(c.total)}`).join("\n");
+  const accountLines = balance.accounts.map((a) => `- ${a.name}: ${formatSignedIDR(a.balance)}`).join("\n");
+  const facts = [
+    `Fakta pasti (dihitung backend, pakai apa adanya): hari ini ${today}, akhir bulan ${shiftDateString(month.end, -1)}, sisa ${daysLeft} hari setelah hari ini (${daysToCover} hari termasuk hari ini yang harus ditutup saldo).`,
+    `Saldo total sekarang: ${formatSignedIDR(balance.total)} (cash ${formatSignedIDR(balance.cash)}, non-cash ${formatSignedIDR(balance.nonCash)}).`,
+    accountLines ? `Saldo per akun:\n${accountLines}` : "",
+    `Bulan ini (${daysPassed} hari berjalan): pemasukan ${formatIDR(monthSummary.income)}, pengeluaran ${formatIDR(monthSummary.expense)}, ${monthSummary.transactionCount} transaksi, rata-rata pengeluaran ${formatIDR(avgDaily)}/hari.`,
+    topLines ? `Kategori pengeluaran terbesar bulan ini:\n${topLines}` : "Belum ada pengeluaran tercatat bulan ini.",
+    `Bila pola rata-rata sekarang diteruskan, kebutuhan sampai akhir bulan ±${formatIDR(projected)}; saldo ${enough ? "cukup" : "TIDAK cukup"} untuk pola itu. Batas aman belanja agar saldo pas sampai akhir bulan: ±${formatIDR(safeDaily)}/hari.`,
+  ].filter(Boolean).join("\n");
+  const fallbackReply = [
+    `*Bertahan sampai akhir bulan (${formatIndonesianDate(shiftDateString(month.end, -1))}):*`,
+    `Saldo sekarang ${formatSignedIDR(balance.total)}, sisa ${daysToCover} hari termasuk hari ini.`,
+    `Rata-rata pengeluaranmu bulan ini ${formatIDR(avgDaily)}/hari; kalau diteruskan butuh ±${formatIDR(projected)} lagi — saldo ${enough ? "cukup, tapi tetap jaga ritmenya" : "belum cukup, perlu ditekan"}.`,
+    `Batas aman: belanja maks ±${formatIDR(safeDaily)}/hari.`,
+    topCats.length > 0 ? `Kategori terbesar bulan ini: ${topCats.slice(0, 3).map((c) => `${c.name} ${formatIDR(c.total)}`).join(", ")} — itu yang paling terasa kalau ditekan.` : "",
+  ].filter(Boolean).join("\n");
+  return { facts, fallbackReply };
+}
+
 // Pesan yang tidak ada di daftar perintah: bisa jadi pertanyaan, jadi dijawab
 // AI (Groq lewat n8n) dengan konteks keuangan user sendiri. Pesan mirip
 // perintah tapi tidak lengkap tetap klarifikasi existing, bukan ke AI.
@@ -4033,6 +4145,52 @@ async function handleUnknownMessage(
     ? `Pertanyaan user sebelumnya: ${conversation.question}\nJawaban sebelumnya: ${conversation.answer.slice(0, 800)}${conversation.dates.length ? `\nTanggal yang disebut di jawaban sebelumnya: ${conversation.dates.join(", ")}. Hari ini: ${getTodayJakarta()}.` : ""}`
     : "";
 
+  // Jalur AI-pertama dengan angka pasti dari backend:
+  // (a) saran bertahan sampai akhir bulan/gajian — AI bernalar menyusun
+  //     strategi dari fakta saldo/sisa hari/rata-rata/kategori terbesar;
+  // (b) lanjutan rincian pendek ("per kategori", "per akun", ...) — AI
+  //     menyajikan + menafsirkan agregat deterministik periode konteks.
+  // Deterministik hanya penghitung angka + jaring pengaman bila AI gagal.
+  const breakdownKind = breakdownFollowUpKind(message);
+  if (isSurvivalAdviceQuestion(message) || breakdownKind) {
+    try {
+      const built = isSurvivalAdviceQuestion(message)
+        ? await buildSurvivalFacts(userId)
+        : await buildBreakdownFacts(
+          userId,
+          breakdownKind!,
+          periodFromConversation(conversation?.question ?? message),
+          categories,
+          accounts,
+        );
+      const aiContext = [
+        AI_BASE_KNOWLEDGE,
+        conversationText ? `Konteks percakapan sebelumnya:\n${conversationText}` : "",
+        built.facts,
+        isSurvivalAdviceQuestion(message)
+          ? "Instruksi: user minta saran agar bisa bertahan. Bernalarlah dari fakta pasti di atas: nilai apakah saldo cukup dengan pola sekarang, sebut batas aman belanja per hari, kategori mana yang paling realistis ditekan dan berapa penghematannya, serta risiko bila pola diteruskan. Konkret, realistis, Bahasa Indonesia santai, format WhatsApp, jangan mengarang angka di luar fakta."
+          : "Instruksi: user meminta rincian lanjutan dari topik sebelumnya. Sajikan rincian dari fakta pasti di atas dengan rapi, soroti yang terbesar/terpenting dan artinya singkat. Jangan mengarang angka di luar fakta.",
+      ].filter(Boolean).join("\n\n").slice(0, 8000);
+      const ai = await askHematWoiAi(message, aiContext, fetch, { retries: 1 });
+      const reply = ai.ok ? ai.answer : built.fallbackReply;
+      return {
+        reply,
+        parsedLog: {
+          command: "ai_unknown_question",
+          answered: true,
+          querySource: isSurvivalAdviceQuestion(message) ? "survival_advice" : "breakdown_followup",
+          aiUsed: ai.ok,
+          ...(ai.ok ? {} : { reason: ai.reason }),
+          question: message.slice(0, 500),
+          answer: reply.slice(0, 1200),
+          dates: extractAnswerDates(reply),
+        },
+      };
+    } catch (_error) {
+      // Jatuh ke jalur AI umum di bawah.
+    }
+  }
+
   let context = "";
   try {
     context = await buildAiFinanceContext(userId);
@@ -4045,9 +4203,9 @@ async function handleUnknownMessage(
       `Konteks percakapan sebelumnya (pakai hanya bila pertanyaan sekarang merujuk ke sini, mis. 'itu/tadi/nya/berapa hari lalu'; pertanyaan mandiri jawab mandiri):\n${conversationText}`,
       "",
       context,
-    ].join("\n").slice(0, 16000);
+    ].join("\n").slice(0, 8000);
   } else {
-    context = `${AI_BASE_KNOWLEDGE}\n\n${context}`.slice(0, 16000);
+    context = `${AI_BASE_KNOWLEDGE}\n\n${context}`.slice(0, 8000);
   }
 
   // Dua tahap untuk pertanyaan data: AI mengeluarkan query spec JSON,
@@ -4075,7 +4233,7 @@ async function handleUnknownMessage(
           "",
           "Konteks ringkas tambahan:",
           context,
-        ].join("\n").slice(0, 16000);
+        ].join("\n").slice(0, 8000);
       }
     } catch (_error) {
       querySource = null; // jatuh ke jawaban konteks biasa
