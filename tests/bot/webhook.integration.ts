@@ -30,6 +30,17 @@ globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
     }
     return Promise.resolve(Response.json({ answer: aiAnswerText }));
   }
+  if (String(url) === 'https://s.bydrz.app/api/wa-gateway/verify-signature') {
+    // Mock dashboard pemegang secret: verifikasi HMAC asli.
+    const body = JSON.parse(String(init?.body));
+    return (async () => {
+      const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('test-webhook-secret'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+      const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${body.t}.${body.rawBody}`));
+      const hex = [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('');
+      const ok = hex === body.signature && Math.abs(Math.floor(Date.now() / 1000) - Number(body.t)) <= 300;
+      return Response.json({ ok }, { status: ok ? 200 : 401 });
+    })();
+  }
   if (String(url) === GATEWAY_URL) {
     const body = JSON.parse(String(init?.body));
     gatewayCalls.push({ to: body.to, message: body.message, auth: new Headers(init?.headers).get('authorization') });
@@ -46,6 +57,14 @@ async function send(message: string, id: string | undefined = `test-${sequence++
 }
 async function sendRaw(body: Record<string, unknown>, headers: Record<string, string> = {}) {
   return await handler(new Request('http://localhost/webhook', { method: 'POST', headers, body: JSON.stringify(body) }));
+}
+async function gatewayHeaders(payload: Record<string, unknown>) {
+  const rawBody = JSON.stringify(payload);
+  const t = Math.floor(Date.now() / 1000);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('test-webhook-secret'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${t}.${rawBody}`));
+  const hex = [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('');
+  return { 'x-bydrz-wa-signature': `t=${t},v1=${hex}` };
 }
 function useGatewayProvider() {
   Deno.env.set('WA_SEND_PROVIDER', 'gateway');
@@ -826,8 +845,11 @@ Deno.test('webhook secret: wrong or missing gateway secret is rejected, Fonnte w
   assert((await sendRaw(payload, { 'x-bydrz-wa-secret': 'wrong' })).status === 401);
   assert((await sendRaw(payload)).status === 401);
   assert(active().length === 0, 'rejected payloads must not mutate finances');
-  assert((await sendRaw(payload, { 'x-bydrz-wa-secret': 'test-webhook-secret' })).status === 200);
+  const okRes = await sendRaw(payload, { 'x-bydrz-wa-secret': 'test-webhook-secret' });
+  assert(okRes.status === 200);
   assert(active().length === 1);
+  assert(String((await okRes.json()).reply ?? '').includes('Tercatat'), 'verified gateway reply must return in HTTP body');
+  assert(replies.length === 0, 'verified gateway must not reply via Fonnte');
   // Fonnte lama tanpa header tetap diterima selama migrasi.
   assert((await send('menu')).status === 200);
 });
@@ -835,11 +857,32 @@ Deno.test('gateway payload parses and deduplicates by raw.id', async () => {
   setup(); Deno.env.set('BYDRZ_WA_WEBHOOK_SECRET', 'test-webhook-secret');
   const payload = { sender: '628123456789', message: 'makan 25rb cash', name: 'Abi', timestamp: 1793007377, gateway: 'bydrz-wa', device: '628000000000', raw: { id: 'gw-dedup-1', remoteJid: '628123456789@s.whatsapp.net' } };
   const headers = { 'x-bydrz-wa-secret': 'test-webhook-secret' };
-  assert((await sendRaw(payload, headers)).status === 200);
-  assert(active().length === 1); assert(latestReply().includes('Tercatat'));
+  const first = await sendRaw(payload, headers);
+  assert(first.status === 200);
+  assert(active().length === 1);
+  assert(String((await first.json()).reply ?? '').includes('Tercatat'));
   const retry = await sendRaw(payload, headers);
   assert((await retry.json()).duplicate === true);
   assert(active().length === 1, 'raw.id retry must not double-record');
+});
+Deno.test('signed gateway payload without Supabase env secret returns reply in HTTP body', async () => {
+  setup(); // BYDRZ_WA_WEBHOOK_SECRET sengaja tidak diset
+  const payload = { sender: '628123456789', message: 'menu', name: 'Abi', timestamp: 1793007377, gateway: 'bydrz-wa', device: '628000000000', raw: { id: 'gw-signed-1', remoteJid: '628123456789@s.whatsapp.net' } };
+  const res = await sendRaw(payload, await gatewayHeaders(payload));
+  assert(res.status === 200);
+  const data = await res.json();
+  assert(String(data.reply ?? '').includes('Pencatatan cepat'), 'reply must be in HTTP body for gateway to send');
+  assert(replies.length === 0, 'Fonnte must not be used for verified gateway');
+  assert(gatewayCalls.length === 0, 'gateway send API must not be used');
+});
+Deno.test('forged gateway payload without valid signature is rejected and mutates nothing', async () => {
+  setup();
+  const payload = { sender: '628123456789', message: 'makan 25rb cash', name: 'Abi', timestamp: 1793007377, gateway: 'bydrz-wa', device: '628000000000', raw: { id: 'gw-forged-1', remoteJid: '628123456789@s.whatsapp.net' } };
+  assert((await sendRaw(payload)).status === 401, 'unsigned gateway payload must be rejected');
+  const t = Math.floor(Date.now() / 1000);
+  assert((await sendRaw(payload, { 'x-bydrz-wa-signature': `t=${t},v1=${'0'.repeat(64)}` })).status === 401, 'bad signature must be rejected');
+  assert(active().length === 0, 'forged payloads must not mutate finances');
+  assert(replies.length === 0);
 });
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });

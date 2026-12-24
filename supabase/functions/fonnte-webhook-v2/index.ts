@@ -2130,6 +2130,37 @@ async function replyWhatsApp(input: ReplyInput): Promise<boolean> {
   return await replyViaFonnte(input);
 }
 
+// Verifikasi payload gateway sendiri TANPA env secret baru: gateway
+// menandatangani `${t}.${rawBody}` dengan HMAC-SHA256 memakai webhook
+// secret yang hanya ada di gateway s3 + dashboard s.bydrz.app. Fungsi ini
+// tidak memegang secret; ia meneruskan t+signature+rawBody ke endpoint
+// verifikasi dashboard dan hanya percaya jawaban valid/tidak dari sana.
+// Bila valid, balasan bot dikembalikan di body respons HTTP dan gateway
+// mengirimnya sendiri lewat sesi Baileys — tanpa WA_SEND_PROVIDER dan
+// tanpa Fonnte. Payload gateway tanpa tanda tangan valid ditolak, karena
+// penanda gateway:"bydrz-wa" saja bisa dipalsukan siapa pun untuk
+// membaca balasan data keuangan.
+async function verifyGatewaySignature(req: Request, rawBody: string): Promise<boolean> {
+  const header = String(req.headers.get("x-bydrz-wa-signature") ?? "");
+  const match = header.match(/^t=(\d+),v1=([0-9a-f]{64})$/i);
+  if (!match) return false;
+  const verifyUrl = String(Deno.env.get("BYDRZ_WA_VERIFY_URL") ?? "https://s.bydrz.app/api/wa-gateway/verify-signature").trim();
+  try {
+    const response = await fetch(verifyUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ t: Number(match[1]), signature: match[2].toLowerCase(), rawBody }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return false;
+    const data = await response.json().catch(() => null);
+    return data?.ok === true;
+  } catch (error) {
+    console.warn("[WA GATEWAY VERIFY FAILED]", { error: error instanceof Error ? error.message : String(error) });
+    return false;
+  }
+}
+
 async function replyViaFonnte(input: ReplyInput): Promise<boolean> {
   const { target, message, memberlid = null, senderlid = null } = input;
   if (!FONNTE_TOKEN || !target || !message) return false;
@@ -9701,24 +9732,43 @@ Deno.serve(async (req: Request) => {
   let canReplyOnError = false;
   let requestId: string | null = null;
   let responseSaved = false;
+  let verifiedGateway = false;
+  let gatewayReply: string | null = null;
+  // Khusus request gateway terverifikasi: balasan ditangkap untuk
+  // dikembalikan di body HTTP, bukan dikirim via Fonnte/gateway-send.
+  const deliverReply = async (input: ReplyInput): Promise<boolean> => {
+    if (verifiedGateway && !input.target.includes("@g.us")) {
+      gatewayReply = input.message;
+      return true;
+    }
+    return await replyWhatsApp(input);
+  };
 
   try {
     if (req.method !== "POST") return json({ ok: true, ignored: true, reason: "method not allowed" });
 
-    const body = (await req.json()) as WebhookBody;
+    const rawBody = await req.text();
+    const body = JSON.parse(rawBody) as WebhookBody;
 
-    // Auth gateway sendiri: bila BYDRZ_WA_WEBHOOK_SECRET terisi, header
-    // x-bydrz-wa-secret yang hadir tapi tidak cocok ditolak, dan payload
-    // gateway (gateway:"bydrz-wa") tanpa header juga ditolak. Payload Fonnte
-    // tanpa header tetap diterima agar jalur lama tidak putus selama migrasi.
+    // Auth gateway sendiri. Jalur utama tanpa env baru: tanda tangan HMAC
+    // x-bydrz-wa-signature diverifikasi ke dashboard s.bydrz.app (pemegang
+    // secret). Payload gateway (gateway:"bydrz-wa") WAJIB lolos verifikasi
+    // itu — atau cocok dengan BYDRZ_WA_WEBHOOK_SECRET bila env itu suatu
+    // saat terpasang — kalau tidak ditolak 401. Payload Fonnte tanpa
+    // penanda gateway tetap diterima agar jalur lama tidak putus.
+    const isGatewayPayload = String(body.gateway ?? "") === "bydrz-wa";
     const webhookSecret = String(Deno.env.get("BYDRZ_WA_WEBHOOK_SECRET") ?? "");
-    if (webhookSecret) {
-      const providedSecret = req.headers.get("x-bydrz-wa-secret");
-      const isGatewayPayload = String(body.gateway ?? "") === "bydrz-wa";
-      if ((providedSecret !== null && !secretsEqual(providedSecret, webhookSecret)) || (providedSecret === null && isGatewayPayload)) {
-        console.warn("[WA WEBHOOK AUTH REJECTED]", { isGatewayPayload, headerPresent: providedSecret !== null });
+    const providedSecret = req.headers.get("x-bydrz-wa-secret");
+    if (isGatewayPayload) {
+      verifiedGateway = await verifyGatewaySignature(req, rawBody)
+        || Boolean(webhookSecret && providedSecret !== null && secretsEqual(providedSecret, webhookSecret));
+      if (!verifiedGateway) {
+        console.warn("[WA WEBHOOK AUTH REJECTED]", { isGatewayPayload, signaturePresent: Boolean(req.headers.get("x-bydrz-wa-signature")) });
         return json({ ok: false, error: "unauthorized" }, 401);
       }
+    } else if (webhookSecret && providedSecret !== null && !secretsEqual(providedSecret, webhookSecret)) {
+      console.warn("[WA WEBHOOK AUTH REJECTED]", { isGatewayPayload, headerPresent: true });
+      return json({ ok: false, error: "unauthorized" }, 401);
     }
 
     sender = extractSender(body);
@@ -9792,8 +9842,8 @@ Deno.serve(async (req: Request) => {
     if (isGroup && (!sender || !participant)) {
       console.log("[GROUP PAYLOAD COMPACT]", JSON.stringify(body));
       if (chatTarget) {
-        await replyWhatsApp({ target: chatTarget, message: "⚠️ Bot menerima pesan grup, tapi nomor pengirim tidak terbaca.\n\nCek payload Fonnte: participant/author/sender." });
-        await replyWhatsApp({ target: chatTarget, message: "⚠️ Tidak bisa membaca pengirim grup. Coba kirim ulang atau cek payload Fonnte." });
+        await deliverReply({ target: chatTarget, message: "⚠️ Bot menerima pesan grup, tapi nomor pengirim tidak terbaca.\n\nCek payload Fonnte: participant/author/sender." });
+        await deliverReply({ target: chatTarget, message: "⚠️ Tidak bisa membaca pengirim grup. Coba kirim ulang atau cek payload Fonnte." });
       }
       return json({ ok: true, handled: true, reason: "group participant not found" });
     }
@@ -9812,12 +9862,12 @@ Deno.serve(async (req: Request) => {
     if (claim.kind === "duplicate") {
       if (claim.state === "delivered") return json({ ok: true, duplicate: true });
       if (claim.state === "ready" && claim.reply) {
-        const sent = await replyWhatsApp({ target: chatTarget || sender, message: claim.reply, memberlid: body.memberlid ?? body.data?.memberlid ?? extractLid(body), senderlid: body.senderlid ?? body.data?.senderlid ?? extractLid(body) });
+        const sent = await deliverReply({ target: chatTarget || sender, message: claim.reply, memberlid: body.memberlid ?? body.data?.memberlid ?? extractLid(body), senderlid: body.senderlid ?? body.data?.senderlid ?? extractLid(body) });
         if (sent) {
           const { error } = await supabase.from("whatsapp_inbound_requests").update({ state: "delivered", updated_at: new Date().toISOString() }).eq("id", claim.id).eq("state", "ready");
           if (error) throw error;
         }
-        return json({ ok: sent, duplicate: true, deliveryPending: !sent }, sent ? 200 : 503);
+        return json({ ok: sent, duplicate: true, deliveryPending: !sent, ...(verifiedGateway && gatewayReply ? { reply: gatewayReply } : {}) }, sent ? 200 : 503);
       }
       return json({ ok: false, duplicate: true, reason: claim.state === "review" ? "manual_review_required" : "processing" }, 503);
     }
@@ -10916,7 +10966,7 @@ Deno.serve(async (req: Request) => {
       });
     }
     const parsedLid = extractLid(body);
-    const sent = await replyWhatsApp({
+    const sent = await deliverReply({
       target: replyTarget,
       message: reply,
       memberlid: body.memberlid ?? body.data?.memberlid ?? parsedLid,
@@ -10926,7 +10976,7 @@ Deno.serve(async (req: Request) => {
       const { error } = await supabase.from("whatsapp_inbound_requests").update({ state: "delivered", updated_at: new Date().toISOString() }).eq("id", requestId).eq("state", "ready");
       if (error) throw error;
     }
-    return json({ ok: sent, handled: true, deliveryPending: !sent }, sent ? 200 : 503);
+    return json({ ok: sent, handled: true, deliveryPending: !sent, ...(verifiedGateway && gatewayReply ? { reply: gatewayReply } : {}) }, sent ? 200 : 503);
 
   } catch (error) {
     console.error("[FONNTE FATAL ERROR]", error);
@@ -10937,8 +10987,8 @@ Deno.serve(async (req: Request) => {
     if (sender && canReplyOnError && !responseSaved) {
       try {
         const errorMessage = error instanceof Error ? error.message : String(error ?? "");
-        if (errorMessage.includes("RPC_BALANCE_FAILED")) await replyWhatsApp({ target: chatTarget || sender, message: "⚠️ Gagal mengambil saldo realtime." });
-        else await replyWhatsApp({ target: chatTarget || sender, message: requestId ? "⚠️ Status pemrosesan perlu diperiksa. Jangan kirim ulang transaksi; cek history atau hubungi admin." : "❌ Sistem belum dapat memproses pesan. Tidak ada perubahan yang dilakukan." });
+        if (errorMessage.includes("RPC_BALANCE_FAILED")) await deliverReply({ target: chatTarget || sender, message: "⚠️ Gagal mengambil saldo realtime." });
+        else await deliverReply({ target: chatTarget || sender, message: requestId ? "⚠️ Status pemrosesan perlu diperiksa. Jangan kirim ulang transaksi; cek history atau hubungi admin." : "❌ Sistem belum dapat memproses pesan. Tidak ada perubahan yang dilakukan." });
       } catch (_e) {
       }
     }
@@ -10958,6 +11008,9 @@ Deno.serve(async (req: Request) => {
     } catch (_logError) {
     }
 
+    if (verifiedGateway && gatewayReply) {
+      return json({ ok: true, handled: true, reply: gatewayReply });
+    }
     return json({ ok: false, handled: true, reason: requestId ? "manual_review_required" : "processing_failed" }, 503);
   }
 });
