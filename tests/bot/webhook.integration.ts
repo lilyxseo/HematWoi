@@ -802,6 +802,65 @@ Deno.test('survival advice + rata-rata + per kategori sequence (laporan 18.42-18
   assert(latestReply().includes('Batas aman'), latestReply());
   assert(active().length === 4, 'AI path must not mutate transactions');
 });
+Deno.test('AI replies are post-processed into pure WhatsApp format (laporan 21.30-21.32)', async () => {
+  setup();
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  db.transactions = [
+    { id: 'g1', user_id: 'user-1', category_id: 'food-id', account_id: 'bank-id', type: 'income', amount: 5000000, date: iso(new Date(jakarta.getFullYear(), jakarta.getMonth(), 1)), title: 'gaji' },
+  ];
+  // Fixture persis balasan 21.30: heading ###, tabel markdown, **bold**,
+  // spasi sempit di angka, emoji berlebihan.
+  aiAnswerText = [
+    '*Hai!* 😊',
+    'Berikut ringkasannya berdasarkan data kamu sampai **24 Des 2026**:',
+    '',
+    '- **Saldo saat ini:** Rp 237.694',
+    '- **Pengeluaran rata‑hari ini:** Rp 184.688',
+    '',
+    '### Batas aman belanja',
+    '- **Rp 29.712 per hari** supaya saldo cukup sampai 30 Des.',
+    '',
+    '### Kategori yang paling realistis dipotong',
+    '| Kategori | Pengeluaran bulan ini | Rekomendasi pemotongan |',
+    '|----------|----------------------|------------------------|',
+    '| **Hutang** | Rp 1.735.741 | Bayar minimum saja, tunda pelunasan ekstra. |',
+    '| **Jajan** | Rp 465.067 | Batasi camilan, maksimal Rp 20.000‑30.000 per hari. |',
+    '',
+    '**Saran praktis:**',
+    '1. Tetapkan **budget harian Rp 30.000**.',
+    '',
+    'Semoga membantu! 🙏✨🎉',
+  ].join('\n');
+  await send('bagaimana agar saya bisa bertahan hingga akhir bulan');
+  const reply = latestReply();
+  assert(!reply.includes('**'), reply);
+  assert(!reply.includes('###'), reply);
+  assert(!reply.includes('|'), reply);
+  assert(!reply.includes(' '), 'narrow spaces must be cleaned: ' + reply);
+  assert(reply.includes('*Batas aman belanja*'), reply);
+  assert(reply.includes('• *Hutang*: Rp1.735.741 — Bayar minimum saja'), reply);
+  assert(reply.includes('• *Jajan*: Rp465.067 — Batasi camilan'), reply);
+  assert(reply.includes('*Saldo saat ini:* Rp237.694'), reply);
+  assert(reply.includes('1. Tetapkan *budget harian Rp30.000*.'), reply);
+  const emojiCount = (reply.match(/\p{Extended_Pictographic}/gu) ?? []).length;
+  assert(emojiCount <= 2, `emoji must be capped at 2, got ${emojiCount}: ${reply}`);
+  // Prompt membawa aturan format WhatsApp murni + cek konsistensi angka.
+  const ctx = aiCalls.at(-1)!.context;
+  assert(ctx.includes('Format WhatsApp murni'), ctx);
+  assert(ctx.includes('DILARANG heading'), ctx);
+  assert(ctx.includes('Cek konsistensi angka'), ctx);
+  assert(ctx.includes('DI ATAS batas aman'), ctx);
+  assert(ctx.length <= 8000, 'context must stay slim');
+  // Fixture persis balasan 21.32 lewat jalur AI umum.
+  aiAnswerText = '*Total pengeluaran untuk **fm** bulan Desember:*\n💸 **Rp 49.000** (13 transaksi).';
+  await send('total fm bulan ini berapa');
+  const reply2 = latestReply();
+  assert(!reply2.includes('**'), reply2);
+  assert(reply2.includes('*Total pengeluaran untuk fm bulan Desember:*'), reply2);
+  assert(reply2.includes('*Rp49.000* (13 transaksi)'), reply2);
+  assert(active().length === 1, 'AI path must not mutate transactions');
+});
 Deno.test('hypothetical and habit evaluation reach reasoning AI with slim context', async () => {
   setup();
   db.transactions = [

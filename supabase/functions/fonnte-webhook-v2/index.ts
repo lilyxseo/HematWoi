@@ -1,6 +1,6 @@
 import { detailedReceipt, parseHistoryDeleteCommand, parseAdjustCommand, quickEditAlias, selectPendingChoice, splitRecordingLines, correctCommandTypo, matchUniqueName } from "./recording.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
-import { AI_BASE_KNOWLEDGE, askHematWoiAi, breakdownFollowUpKind, buildAiQuerySpecPrompt, daysBetweenIso, extractAnswerDates, isDaysAgoFollowUp, isSurvivalAdviceQuestion, looksLikeAnalysisQuestion, looksLikeFollowUp, looksLikeIncompleteCommand, needsDataQuery, parseAiQuerySpec, type AiQuerySpec } from "./ai.ts";
+import { AI_BASE_KNOWLEDGE, askHematWoiAi, breakdownFollowUpKind, buildAiQuerySpecPrompt, daysBetweenIso, extractAnswerDates, formatWhatsAppText, isDaysAgoFollowUp, isSurvivalAdviceQuestion, looksLikeAnalysisQuestion, looksLikeFollowUp, looksLikeIncompleteCommand, needsDataQuery, parseAiQuerySpec, type AiQuerySpec } from "./ai.ts";
 
 type JsonValue = string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[];
 
@@ -4274,7 +4274,7 @@ async function handleUnknownMessage(
           : "Instruksi: user meminta rincian lanjutan dari topik sebelumnya. Sajikan rincian dari fakta pasti di atas dengan rapi, soroti yang terbesar/terpenting dan artinya singkat. Jangan mengarang angka di luar fakta.",
       ].filter(Boolean).join("\n\n").slice(0, 8000);
       const ai = await askHematWoiAi(message, aiContext, fetch, { retries: 1 });
-      const reply = ai.ok ? ai.answer : built.fallbackReply;
+      const reply = ai.ok ? formatWhatsAppText(ai.answer, { maxEmoji: 2 }) : built.fallbackReply;
       return {
         reply,
         parsedLog: {
@@ -4330,7 +4330,7 @@ async function handleUnknownMessage(
         const result = await executeAiQuerySpec(userId, spec, categories, accounts);
         querySource = spec.source;
         context = [
-          "Instruksi menjawab: jawab pertanyaan user memakai Hasil query database di bawah ini sebagai sumber utama, angka persis seperti tertulis, sebutkan periode/jendelanya. Bila hasil query kosong, katakan kosong berdasarkan hasil query. Jangan mengarang data di luar hasil query dan konteks ringkas. Bahasa Indonesia santai, format WhatsApp, singkat. Langsung isi jawaban, jangan tulis header atau branding apa pun di awal.",
+          "Instruksi menjawab: jawab pertanyaan user memakai Hasil query database di bawah ini sebagai sumber utama, angka persis seperti tertulis, sebutkan periode/jendelanya. Bila hasil query kosong, katakan kosong berdasarkan hasil query. Jangan mengarang data di luar hasil query dan konteks ringkas. Bahasa Indonesia santai, singkat, format WhatsApp murni: bold *teks* satu bintang, daftar • atau 1. 2. 3., TANPA heading #, TANPA tabel markdown, TANPA **, TANPA link markdown, emoji maks 1-2. Langsung isi jawaban, jangan tulis header atau branding apa pun di awal.",
           result,
           "",
           "Konteks ringkas tambahan:",
@@ -4344,9 +4344,10 @@ async function handleUnknownMessage(
 
   const ai = await askHematWoiAi(message, context);
   if (ai.ok) {
+    const reply = formatWhatsAppText(ai.answer, { maxEmoji: 2 });
     return {
-      reply: ai.answer,
-      parsedLog: { command: "ai_unknown_question", answered: true, querySource, question: message.slice(0, 500), answer: ai.answer.slice(0, 1200), dates: extractAnswerDates(ai.answer) },
+      reply,
+      parsedLog: { command: "ai_unknown_question", answered: true, querySource, question: message.slice(0, 500), answer: reply.slice(0, 1200), dates: extractAnswerDates(reply) },
     };
   }
   console.log("[AI UNKNOWN FALLBACK]", { reason: ai.reason });
@@ -9737,11 +9738,14 @@ Deno.serve(async (req: Request) => {
   // Khusus request gateway terverifikasi: balasan ditangkap untuk
   // dikembalikan di body HTTP, bukan dikirim via Fonnte/gateway-send.
   const deliverReply = async (input: ReplyInput): Promise<boolean> => {
-    if (verifiedGateway && !input.target.includes("@g.us")) {
-      gatewayReply = input.message;
+    // Pengaman format terakhir: markdown yang tidak dirender WhatsApp
+    // (**, heading #, tabel) dibersihkan sebelum kirim di semua jalur.
+    const formatted = { ...input, message: formatWhatsAppText(input.message) };
+    if (verifiedGateway && !formatted.target.includes("@g.us")) {
+      gatewayReply = formatted.message;
       return true;
     }
-    return await replyWhatsApp(input);
+    return await replyWhatsApp(formatted);
   };
 
   try {
