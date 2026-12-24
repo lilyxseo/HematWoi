@@ -29,6 +29,14 @@ type WebhookBody = {
   message?: string;
   text?: string;
   msg?: string;
+  name?: string;
+  gateway?: string;
+  timestamp?: string | number;
+  raw?: {
+    id?: string | number;
+    remoteJid?: string;
+    [key: string]: unknown;
+  };
   from_me?: boolean;
   fromMe?: boolean;
   isMe?: boolean;
@@ -383,6 +391,13 @@ async function buildSmartWarnings(input: SmartWarningContext): Promise<string[]>
     .map((w) => w.message);
 }
 
+function secretsEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -600,7 +615,7 @@ function extractDevice(body: WebhookBody): string {
 }
 
 async function extractWaMessageId(body: WebhookBody, sender: string, message: string): Promise<string> {
-  const explicitId = [body.id, body.message_id, body.msg_id, body.data?.id, body.data?.message_id]
+  const explicitId = [body.id, body.message_id, body.msg_id, body.data?.id, body.data?.message_id, body.raw?.id]
     .find(value => (typeof value === "string" || typeof value === "number") && String(value).trim() !== "");
   if (explicitId !== undefined) return String(explicitId).trim();
 
@@ -2059,7 +2074,63 @@ async function getLargestTransactionByPeriod(userId: string, period: { startDate
   return ((data ?? [])[0] as Record<string, JsonValue>) ?? null;
 }
 
-async function replyWhatsApp(input: { target: string; message: string; memberlid?: string | null; senderlid?: string | null }): Promise<boolean> {
+type ReplyInput = { target: string; message: string; memberlid?: string | null; senderlid?: string | null };
+
+// Provider kirim WhatsApp: "fonnte" (default) atau "gateway" (gateway Baileys
+// sendiri via endpoint ber-token). Dibaca dari env tiap kirim agar bisa
+// diganti/dirotasi tanpa redeploy. Secret tidak pernah di-log.
+function waSendProvider(): string {
+  return String(Deno.env.get("WA_SEND_PROVIDER") ?? "fonnte").trim().toLowerCase() || "fonnte";
+}
+
+async function sendViaGateway(target: string, message: string): Promise<boolean> {
+  const url = String(Deno.env.get("WA_GATEWAY_SEND_URL") ?? "").trim();
+  const token = String(Deno.env.get("WA_GATEWAY_SEND_TOKEN") ?? "").trim();
+  // Normalisasi nomor tujuan sama seperti target pribadi Fonnte (62...).
+  const to = normalizePhone(String(target).replace(/@s\.whatsapp\.net$/i, "").replace(/@c\.us$/i, ""));
+  if (!url || !token || !to) {
+    console.warn("[WA GATEWAY SEND SKIPPED]", { configured: Boolean(url && token), hasTarget: Boolean(to) });
+    return false;
+  }
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ to, message }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const resultText = await response.text();
+    let parsed: { ok?: boolean; error?: string } | null = null;
+    try { parsed = JSON.parse(resultText); } catch (_error) { /* non-JSON */ }
+    const ok = response.ok && parsed?.ok !== false;
+    console.log("[WA GATEWAY RESPONSE]", { to, status: response.status, ok, error: ok ? null : (parsed?.error ?? resultText.slice(0, 200)) });
+    return ok;
+  } catch (error) {
+    console.error("[WA GATEWAY SEND ERROR]", { to, error: error instanceof Error ? error.message : String(error) });
+    return false;
+  }
+}
+
+async function replyWhatsApp(input: ReplyInput): Promise<boolean> {
+  const { target, message } = input;
+  if (!target || !message) return false;
+  if (waSendProvider() === "gateway") {
+    if (target.includes("@g.us")) {
+      // Gateway sendiri hanya melayani chat pribadi; grup tetap lewat Fonnte.
+      console.log("[WA SEND PROVIDER]", { provider: "fonnte", reason: "group_not_supported_by_gateway", target });
+    } else if (await sendViaGateway(target, message)) {
+      console.log("[WA SEND PROVIDER]", { provider: "gateway", target });
+      return true;
+    } else {
+      // Gateway gagal (network/non-200/belum pairing): fallback Fonnte agar
+      // bot tidak mati selama migrasi.
+      console.warn("[WA SEND PROVIDER]", { provider: "fonnte", reason: "gateway_failed_fallback", target });
+    }
+  }
+  return await replyViaFonnte(input);
+}
+
+async function replyViaFonnte(input: ReplyInput): Promise<boolean> {
   const { target, message, memberlid = null, senderlid = null } = input;
   if (!FONNTE_TOKEN || !target || !message) return false;
   const isGroup = target.includes("@g.us");
@@ -9635,6 +9706,21 @@ Deno.serve(async (req: Request) => {
     if (req.method !== "POST") return json({ ok: true, ignored: true, reason: "method not allowed" });
 
     const body = (await req.json()) as WebhookBody;
+
+    // Auth gateway sendiri: bila BYDRZ_WA_WEBHOOK_SECRET terisi, header
+    // x-bydrz-wa-secret yang hadir tapi tidak cocok ditolak, dan payload
+    // gateway (gateway:"bydrz-wa") tanpa header juga ditolak. Payload Fonnte
+    // tanpa header tetap diterima agar jalur lama tidak putus selama migrasi.
+    const webhookSecret = String(Deno.env.get("BYDRZ_WA_WEBHOOK_SECRET") ?? "");
+    if (webhookSecret) {
+      const providedSecret = req.headers.get("x-bydrz-wa-secret");
+      const isGatewayPayload = String(body.gateway ?? "") === "bydrz-wa";
+      if ((providedSecret !== null && !secretsEqual(providedSecret, webhookSecret)) || (providedSecret === null && isGatewayPayload)) {
+        console.warn("[WA WEBHOOK AUTH REJECTED]", { isGatewayPayload, headerPresent: providedSecret !== null });
+        return json({ ok: false, error: "unauthorized" }, 401);
+      }
+    }
+
     sender = extractSender(body);
     participant = extractParticipant(body);
     chatTarget = extractChatTarget(body);

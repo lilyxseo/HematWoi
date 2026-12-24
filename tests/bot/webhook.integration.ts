@@ -11,6 +11,9 @@ Deno.serve = originalServe;
 const originalFetch = globalThis.fetch;
 let deliveryOK = true;
 let replies: string[] = [];
+const GATEWAY_URL = 'https://gateway.example.test/api/wa-gateway/send';
+let gatewayOK = true;
+let gatewayCalls: Array<{ to: string; message: string; auth: string | null }> = [];
 let aiCalls: Array<{ question: string; context: string }> = [];
 let aiOK = true;
 let aiSpecAnswer: string | null = null;
@@ -27,14 +30,27 @@ globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
     }
     return Promise.resolve(Response.json({ answer: aiAnswerText }));
   }
+  if (String(url) === GATEWAY_URL) {
+    const body = JSON.parse(String(init?.body));
+    gatewayCalls.push({ to: body.to, message: body.message, auth: new Headers(init?.headers).get('authorization') });
+    return Promise.resolve(gatewayOK ? Response.json({ ok: true }) : Response.json({ ok: false, error: 'gateway_not_connected' }, { status: 409 }));
+  }
   if (String(url) !== 'https://api.fonnte.com/send') throw new Error('Unexpected network destination');
   replies.push(String((init?.body as FormData).get('message')));
   return Promise.resolve(Response.json({ status: deliveryOK }));
 }) as typeof fetch;
 let sequence = 0;
-function setup() { reset(); deliveryOK = true; replies = []; aiCalls = []; aiOK = true; aiSpecAnswer = null; aiAnswerText = '🤖 *AI HematWoi*\n\nPengeluaranmu bulan ini masih aman.'; }
+function setup() { reset(); deliveryOK = true; replies = []; gatewayOK = true; gatewayCalls = []; for (const key of ['WA_SEND_PROVIDER', 'WA_GATEWAY_SEND_URL', 'WA_GATEWAY_SEND_TOKEN', 'BYDRZ_WA_WEBHOOK_SECRET']) Deno.env.delete(key); aiCalls = []; aiOK = true; aiSpecAnswer = null; aiAnswerText = '🤖 *AI HematWoi*\n\nPengeluaranmu bulan ini masih aman.'; }
 async function send(message: string, id: string | undefined = `test-${sequence++}`, extra = {}) {
   return await handler(new Request('http://localhost/webhook', { method: 'POST', body: JSON.stringify({ sender: '628123456789', message, id, ...extra }) }));
+}
+async function sendRaw(body: Record<string, unknown>, headers: Record<string, string> = {}) {
+  return await handler(new Request('http://localhost/webhook', { method: 'POST', headers, body: JSON.stringify(body) }));
+}
+function useGatewayProvider() {
+  Deno.env.set('WA_SEND_PROVIDER', 'gateway');
+  Deno.env.set('WA_GATEWAY_SEND_URL', GATEWAY_URL);
+  Deno.env.set('WA_GATEWAY_SEND_TOKEN', 'test-gateway-token');
 }
 function assert(value: unknown, message = 'Assertion failed'): asserts value { if (!value) throw new Error(message); }
 const active = () => (db.transactions ?? []).filter(row => !row.deleted_at);
@@ -779,6 +795,51 @@ Deno.test('hypothetical and habit evaluation reach reasoning AI with slim contex
   assert(aiCalls.at(-1)!.context.includes('Bernalar'), aiCalls.at(-1)!.context);
   assert(aiCalls.at(-1)!.context.length <= 8000, 'stage-2 context must stay slim');
   assert(latestReply().includes('50%'), latestReply());
+});
+Deno.test('gateway provider sends personal replies via gateway, not Fonnte', async () => {
+  setup(); useGatewayProvider();
+  const result = await send('menu');
+  assert(result.status === 200);
+  assert(gatewayCalls.length === 1, `expected 1 gateway call, got ${gatewayCalls.length}`);
+  assert(gatewayCalls[0].to === '628123456789', gatewayCalls[0].to);
+  assert(gatewayCalls[0].auth === 'Bearer test-gateway-token');
+  assert(gatewayCalls[0].message.includes('Pencatatan cepat'));
+  assert(replies.length === 0, 'Fonnte must not be used when gateway succeeds');
+});
+Deno.test('gateway failure falls back to Fonnte so the bot stays alive', async () => {
+  setup(); useGatewayProvider(); gatewayOK = false;
+  const result = await send('menu');
+  assert(result.status === 200);
+  assert(gatewayCalls.length === 1);
+  assert(replies.length >= 1 && latestReply().includes('Pencatatan cepat'), 'reply must fall back to Fonnte');
+});
+Deno.test('group replies stay on Fonnte even when provider is gateway', async () => {
+  setup(); useGatewayProvider();
+  await send('makan 25rb cash', 'group-gateway-provider', { group: '120000000000@g.us', participant: '628123456789' });
+  assert(active().length === 1);
+  assert(gatewayCalls.length === 0, 'gateway must not receive group targets');
+  assert(replies.length >= 1, 'group reply must go via Fonnte');
+});
+Deno.test('webhook secret: wrong or missing gateway secret is rejected, Fonnte without header still works', async () => {
+  setup(); Deno.env.set('BYDRZ_WA_WEBHOOK_SECRET', 'test-webhook-secret');
+  const payload = { sender: '628123456789', message: 'makan 25rb cash', name: 'Abi', timestamp: 1793007377, gateway: 'bydrz-wa', device: '628000000000', raw: { id: 'gw-secret-1', remoteJid: '628123456789@s.whatsapp.net' } };
+  assert((await sendRaw(payload, { 'x-bydrz-wa-secret': 'wrong' })).status === 401);
+  assert((await sendRaw(payload)).status === 401);
+  assert(active().length === 0, 'rejected payloads must not mutate finances');
+  assert((await sendRaw(payload, { 'x-bydrz-wa-secret': 'test-webhook-secret' })).status === 200);
+  assert(active().length === 1);
+  // Fonnte lama tanpa header tetap diterima selama migrasi.
+  assert((await send('menu')).status === 200);
+});
+Deno.test('gateway payload parses and deduplicates by raw.id', async () => {
+  setup(); Deno.env.set('BYDRZ_WA_WEBHOOK_SECRET', 'test-webhook-secret');
+  const payload = { sender: '628123456789', message: 'makan 25rb cash', name: 'Abi', timestamp: 1793007377, gateway: 'bydrz-wa', device: '628000000000', raw: { id: 'gw-dedup-1', remoteJid: '628123456789@s.whatsapp.net' } };
+  const headers = { 'x-bydrz-wa-secret': 'test-webhook-secret' };
+  assert((await sendRaw(payload, headers)).status === 200);
+  assert(active().length === 1); assert(latestReply().includes('Tercatat'));
+  const retry = await sendRaw(payload, headers);
+  assert((await retry.json()).duplicate === true);
+  assert(active().length === 1, 'raw.id retry must not double-record');
 });
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });
