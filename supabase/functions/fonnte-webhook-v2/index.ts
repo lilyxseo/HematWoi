@@ -3426,6 +3426,144 @@ async function handleAiQuestion(userId: string, question: string): Promise<{ rep
   return await handleAiFinanceChat(userId, question);
 }
 
+// Budget mingguan minggu berjalan untuk konteks AI: total rencana, terpakai
+// (pengeluaran kategori terkait minggu ini), dan sisa per budget.
+async function getWeeklyBudgetsForContext(
+  userId: string,
+  weekStart: string,
+  weekEndExclusive: string,
+): Promise<Array<{ name: string; planned: number; used: number; remaining: number }>> {
+  const { data: rows, error } = await supabase
+    .from("budgets_weekly")
+    .select("id,category_id,name,planned_amount")
+    .eq("user_id", userId)
+    .eq("week_start", weekStart);
+  if (error) {
+    if (isMissingTableError(error)) return [];
+    throw error;
+  }
+  const budgets = ((rows ?? []) as Array<Record<string, JsonValue>>)
+    .filter((row) => Number(row.planned_amount ?? 0) > 0);
+  if (budgets.length === 0) return [];
+
+  const budgetIds = budgets.map((row) => String(row.id ?? "")).filter(Boolean);
+  const { data: links, error: linkErr } = await supabase
+    .from("weekly_budget_categories")
+    .select("budget_weekly_id,category_id")
+    .in("budget_weekly_id", budgetIds);
+  if (linkErr && !isMissingTableError(linkErr)) throw linkErr;
+  const linkMap = new Map<string, string[]>();
+  for (const row of (!linkErr ? (links ?? []) : []) as Array<Record<string, JsonValue>>) {
+    const bid = String(row.budget_weekly_id ?? "");
+    const cid = String(row.category_id ?? "");
+    if (bid && cid) linkMap.set(bid, [...(linkMap.get(bid) ?? []), cid]);
+  }
+
+  const categoryIdsOf = (row: Record<string, JsonValue>): string[] => {
+    const direct = String(row.category_id ?? "");
+    return [...new Set([...(direct ? [direct] : []), ...(linkMap.get(String(row.id ?? "")) ?? [])])];
+  };
+  const allCategoryIds = [...new Set(budgets.flatMap(categoryIdsOf))];
+
+  const { data: cats } = allCategoryIds.length > 0
+    ? await supabase.from("categories").select("id,name").in("id", allCategoryIds)
+    : { data: [] as Array<Record<string, JsonValue>> };
+  const nameMap = new Map(((cats ?? []) as Array<Record<string, JsonValue>>).map((c) => [String(c.id), String(c.name ?? "-")]));
+
+  const { data: txs, error: txErr } = allCategoryIds.length > 0
+    ? await supabase.from("transactions").select("amount,category_id")
+      .eq("user_id", userId).eq("type", "expense").is("deleted_at", null)
+      .gte("date", weekStart).lt("date", weekEndExclusive).in("category_id", allCategoryIds)
+    : { data: [] as Array<Record<string, JsonValue>>, error: null };
+  if (txErr) throw txErr;
+  const usedByCategory = new Map<string, number>();
+  for (const tx of (txs ?? []) as Array<Record<string, JsonValue>>) {
+    const cid = String(tx.category_id ?? "");
+    if (cid) usedByCategory.set(cid, (usedByCategory.get(cid) ?? 0) + Number(tx.amount ?? 0));
+  }
+
+  return budgets
+    .map((row) => {
+      const planned = Number(row.planned_amount ?? 0);
+      const cids = categoryIdsOf(row);
+      const used = cids.reduce((sum, cid) => sum + (usedByCategory.get(cid) ?? 0), 0);
+      const name = cids.length > 0
+        ? cids.map((cid) => nameMap.get(cid) ?? "-").join("+")
+        : String(row.name ?? "Budget mingguan");
+      return { name, planned, used, remaining: planned - used };
+    })
+    .sort((a, b) => b.planned - a.planned)
+    .slice(0, 8);
+}
+
+function shiftDateString(dateStr: string, days: number): string {
+  const d = new Date(`${dateStr}T00:00:00+07:00`);
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+// Konteks ringkas untuk AI: saldo, minggu ini (Senin–hari ini) dan bulan ini
+// per kategori, budget mingguan/bulanan + sisa, perbandingan minggu lalu.
+// Read-only dari data user sendiri; angka eksplisit supaya AI menjawab
+// langsung, bukan menyuruh user memakai perintah bot.
+async function buildAiFinanceContext(userId: string): Promise<string> {
+  const month = getMonthRangeJakarta();
+  const week = getWeekRangeJakarta();
+  const prevWeekStart = shiftDateString(week.weekStart, -7);
+  const [balance, monthSummary, monthTops, weekSummary, weekTops, prevWeekSummary, recent, monthlyBudgets, weeklyBudgets] = await Promise.all([
+    getRealtimeBalanceSummary(userId),
+    getTransactionSummaryByRange(userId, month.start, month.end),
+    getTopExpenseCategoriesByRange(userId, month.start, month.end, 8),
+    getTransactionSummaryByRange(userId, week.weekStart, week.end),
+    getTopExpenseCategoriesByRange(userId, week.weekStart, week.end, 8),
+    getTransactionSummaryByRange(userId, prevWeekStart, week.weekStart),
+    supabase.from("transactions").select("date,title,amount,type").eq("user_id", userId).is("deleted_at", null).order("date", { ascending: false }).limit(8),
+    getMonthlyBudgetsByPeriod(userId, getBudgetPeriodRange("monthly", "current")).catch(() => []),
+    getWeeklyBudgetsForContext(userId, week.weekStart, week.end).catch(() => []),
+  ]);
+
+  const categoryLines = (tops: Array<{ name: string; total: number }>, totalExpense: number) =>
+    tops.map((t) => {
+      const pct = totalExpense > 0 ? ` (${Math.round((t.total / totalExpense) * 100)}%)` : "";
+      return `- ${t.name}: ${formatIDR(t.total)}${pct}`;
+    }).join("\n");
+  const budgetLines = (items: Array<{ name: string; planned: number; used: number; remaining: number }>) =>
+    items.map((b) => `- ${b.name}: terpakai ${formatIDR(b.used)} dari ${formatIDR(b.planned)}, sisa ${formatSignedIDR(b.remaining)}`).join("\n");
+
+  const weekDiff = weekSummary.expense - prevWeekSummary.expense;
+  const weekDiffText = prevWeekSummary.expense > 0
+    ? `${weekDiff >= 0 ? "naik" : "turun"} ${formatIDR(Math.abs(weekDiff))} (${Math.abs(Math.round((weekDiff / prevWeekSummary.expense) * 100))}%) dari minggu lalu`
+    : "minggu lalu belum ada pengeluaran tercatat";
+
+  const accountLines = balance.accounts.map((a) => `- ${a.name}: ${formatSignedIDR(a.balance)}`).join("\n");
+  const recentLines = ((recent.data ?? []) as Array<Record<string, JsonValue>>)
+    .map((t) => `- ${String(t.date)} ${String(t.title)} ${String(t.type)} ${formatIDR(Number(t.amount ?? 0))}`)
+    .join("\n");
+
+  return [
+    "Instruksi menjawab: jawab langsung memakai angka di konteks ini. Jangan menyuruh user memakai perintah bot atau membuka laporan untuk data yang sudah ada di konteks. Bila data yang ditanya benar-benar kosong, katakan kosong dengan jelas. Bahasa Indonesia santai, format WhatsApp, singkat, sebut angka pentingnya.",
+    `Tanggal hari ini: ${getTodayJakarta()} (Asia/Jakarta). Minggu ini = Senin ${week.weekStart} sampai hari ini.`,
+    `Saldo total: ${formatSignedIDR(balance.total)} (cash ${formatSignedIDR(balance.cash)}, non-cash ${formatSignedIDR(balance.nonCash)})`,
+    accountLines ? `Saldo per akun:\n${accountLines}` : "",
+    `Minggu ini: pemasukan ${formatIDR(weekSummary.income)}, pengeluaran ${formatIDR(weekSummary.expense)}, selisih ${formatSignedIDR(weekSummary.net)}, ${weekSummary.transactionCount} transaksi.`,
+    weekTops.length > 0
+      ? `Pengeluaran per kategori minggu ini (total ${formatIDR(weekSummary.expense)}):\n${categoryLines(weekTops, weekSummary.expense)}`
+      : "Pengeluaran per kategori minggu ini: kosong, belum ada pengeluaran tercatat minggu ini.",
+    `Perbandingan: pengeluaran minggu ini ${formatIDR(weekSummary.expense)} vs minggu lalu ${formatIDR(prevWeekSummary.expense)} (${weekDiffText}). Pemasukan minggu lalu ${formatIDR(prevWeekSummary.income)}.`,
+    weeklyBudgets.length > 0
+      ? `Budget mingguan minggu ini:\n${budgetLines(weeklyBudgets)}`
+      : "Budget mingguan minggu ini: belum ada budget mingguan tercatat.",
+    `Bulan ini: pemasukan ${formatIDR(monthSummary.income)}, pengeluaran ${formatIDR(monthSummary.expense)}, selisih ${formatSignedIDR(monthSummary.net)}, ${monthSummary.transactionCount} transaksi.`,
+    monthTops.length > 0
+      ? `Pengeluaran per kategori bulan ini (total ${formatIDR(monthSummary.expense)}):\n${categoryLines(monthTops, monthSummary.expense)}`
+      : "Pengeluaran per kategori bulan ini: kosong, belum ada pengeluaran tercatat bulan ini.",
+    monthlyBudgets.length > 0
+      ? `Budget bulanan bulan ini:\n${budgetLines(monthlyBudgets.map((b) => ({ name: b.categoryNames.join("+"), planned: b.planned, used: b.used, remaining: b.remaining })))}`
+      : "Budget bulanan bulan ini: belum ada budget bulanan tercatat.",
+    recentLines ? `Transaksi terakhir:\n${recentLines}` : "Transaksi terakhir: belum ada transaksi tercatat.",
+  ].filter(Boolean).join("\n");
+}
+
 // Pesan yang tidak ada di daftar perintah: bisa jadi pertanyaan, jadi dijawab
 // AI (Groq lewat n8n) dengan konteks keuangan user sendiri. Pesan mirip
 // perintah tapi tidak lengkap tetap klarifikasi existing, bukan ke AI.
@@ -3453,26 +3591,7 @@ async function handleUnknownMessage(
 
   let context = "";
   try {
-    const month = getMonthRangeJakarta();
-    const [balance, summary, tops, recent] = await Promise.all([
-      getRealtimeBalanceSummary(userId),
-      getTransactionSummaryByRange(userId, month.start, month.end),
-      getTopExpenseCategoriesByRange(userId, month.start, month.end, 5),
-      supabase.from("transactions").select("date,title,amount,type").eq("user_id", userId).is("deleted_at", null).order("date", { ascending: false }).limit(10),
-    ]);
-    const accountLines = balance.accounts.map((a) => `- ${a.name}: ${formatSignedIDR(a.balance)}`).join("\n");
-    const topLines = tops.map((t) => `- ${t.name}: ${formatIDR(t.total)}`).join("\n");
-    const recentLines = ((recent.data ?? []) as Array<Record<string, JsonValue>>)
-      .map((t) => `- ${String(t.date)} ${String(t.title)} ${String(t.type)} ${formatIDR(Number(t.amount ?? 0))}`)
-      .join("\n");
-    context = [
-      `Tanggal hari ini: ${getTodayJakarta()} (Asia/Jakarta)`,
-      `Saldo total: ${formatSignedIDR(balance.total)} (cash ${formatSignedIDR(balance.cash)}, non-cash ${formatSignedIDR(balance.nonCash)})`,
-      accountLines ? `Saldo per akun:\n${accountLines}` : "",
-      `Bulan ini: pemasukan ${formatIDR(summary.income)}, pengeluaran ${formatIDR(summary.expense)}, selisih ${formatSignedIDR(summary.net)}`,
-      topLines ? `Pengeluaran terbesar per kategori bulan ini:\n${topLines}` : "Belum ada pengeluaran bulan ini.",
-      recentLines ? `Transaksi terakhir:\n${recentLines}` : "",
-    ].filter(Boolean).join("\n");
+    context = await buildAiFinanceContext(userId);
   } catch (_error) {
     context = `Tanggal hari ini: ${getTodayJakarta()} (Asia/Jakarta). Data keuangan sedang tidak terbaca.`;
   }

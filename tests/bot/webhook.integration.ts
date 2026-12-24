@@ -358,5 +358,44 @@ Deno.test('unknown question falls back honestly when AI is unreachable', async (
   assert(latestReply().includes('AI sedang tidak bisa menjawab'), latestReply());
   assert(latestReply().includes('menu'));
 });
+Deno.test('unknown weekly question gets weekly per-category context and direct-answer instruction', async () => {
+  setup();
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const offset = jakarta.getDay() === 0 ? 6 : jakarta.getDay() - 1;
+  const monday = new Date(jakarta); monday.setDate(jakarta.getDate() - offset);
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const weekStart = iso(monday);
+  const prevMonday = new Date(monday); prevMonday.setDate(monday.getDate() - 7);
+  const today = iso(jakarta);
+  db.categories.push({ id: 'transport-id', user_id: 'user-1', name: 'Transport', type: 'expense' });
+  db.transactions = [
+    { id: 'w1', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 150000, date: weekStart, title: 'makan' },
+    { id: 'w2', user_id: 'user-1', category_id: 'transport-id', account_id: 'cash-id', type: 'expense', amount: 50000, date: today, title: 'ojek' },
+    { id: 'w3', user_id: 'user-1', category_id: 'cash-id', account_id: 'bank-id', type: 'income', amount: 1000000, date: today, title: 'gaji' },
+    { id: 'p1', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 100000, date: iso(prevMonday), title: 'makan lalu' },
+  ];
+  db.budgets_weekly = [{ id: 'wb1', user_id: 'user-1', category_id: 'food-id', name: 'Makan', planned_amount: 200000, week_start: weekStart }];
+  db.budgets = [{ id: 'mb1', user_id: 'user-1', category_id: 'food-id', planned_amount: 800000, period_month: today.slice(0, 7) + '-01' }];
+  const response = await send('minggu ini aku paling boros di mana?');
+  assert(response.status === 200);
+  assert(aiCalls.length === 1, 'AI was not called for weekly question');
+  const ctx = aiCalls[0].context;
+  assert(ctx.includes('Pengeluaran per kategori minggu ini'), ctx);
+  assert(ctx.includes('Makan') && ctx.includes('150.000'), ctx);
+  assert(ctx.includes('Transport') && ctx.includes('50.000'), ctx);
+  assert(ctx.includes('minggu lalu') && ctx.includes('100.000'), ctx);
+  assert(ctx.includes('Budget mingguan minggu ini') && ctx.includes('200.000') && ctx.includes('50.000'), ctx);
+  assert(ctx.includes('Budget bulanan bulan ini') && ctx.includes('800.000'), ctx);
+  assert(ctx.includes('Pengeluaran per kategori bulan ini'), ctx);
+  assert(ctx.includes('Jangan menyuruh user memakai perintah bot'), ctx);
+  assert(active().length === 4, 'AI path must not mutate transactions');
+});
+Deno.test('unknown question with no data gets explicit empty context', async () => {
+  setup();
+  const response = await send('minggu ini boros di mana?');
+  assert(response.status === 200);
+  assert(aiCalls.length === 1);
+  assert(aiCalls[0].context.includes('kosong, belum ada pengeluaran tercatat minggu ini'), aiCalls[0].context);
+});
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });
