@@ -19,14 +19,29 @@ export const AI_BASE_KNOWLEDGE = [
 ].join("\n");
 
 // Pertanyaan lanjutan yang merujuk jawaban sebelumnya.
-const FOLLOW_UP_PATTERNS = /\b(itu|tadi|nya|yang sebelumnya|sebelumnya|kalau totalnya|totalnya|berapa hari lalu|hari lalu itu|yang itu|tersebut|lanjutannya)\b/;
+const FOLLOW_UP_PATTERNS = /\b(itu|tadi|nya|yang sebelumnya|sebelumnya|kalau totalnya|totalnya|berapa hari lalu|brp hari lalu|hari lalu itu|yang itu|tersebut|lanjutannya)\b/;
+
+// Pertanyaan selisih hari murni yang merujuk tanggal di jawaban sebelumnya:
+// "brp hari lalu", "udah berapa hari", "sudah brp lama", "kapan itu", dst.
+// Pola di-anchor penuh agar pertanyaan data mandiri seperti "pengeluaran
+// 7 hari lalu berapa" TIDAK tertangkap (ada topik/nominal lain di pesan).
+const DAYS_AGO_FOLLOW_UP = /^(?:udah|sudah|uda)?\s*(?:berapa|brp|brapa)\s+(?:hari|lama)(?:\s+(?:yang|yg))?(?:\s+(?:lalu|kemarin))?(?:\s+(?:itu|nya|tadi))?$|^(?:itu|tadi)?\s*(?:kapan|kpn)(?:\s+(?:itu|nya|tadi))?$/;
+
+export function isDaysAgoFollowUp(text: string): boolean {
+  const q = text.toLowerCase().replace(/[?!.,]/g, " ").replace(/\s+/g, " ").trim();
+  if (!q) return false;
+  // "kapan" sendirian terlalu ambigu; wajib ada rujukan itu/tadi/nya.
+  if (/^(kapan|kpn)$/.test(q)) return false;
+  return DAYS_AGO_FOLLOW_UP.test(q);
+}
 
 export function looksLikeFollowUp(text: string): boolean {
   const q = text.toLowerCase().trim();
   if (!q) return false;
+  if (isDaysAgoFollowUp(q)) return true;
   // Frasa rujukan eksplisit selalu lanjutan. Kata 'itu/nya' saja hanya
   // lanjutan bila pesannya pendek (bukan pertanyaan mandiri panjang).
-  if (/\b(berapa hari lalu|yang sebelumnya|kalau totalnya|hari lalu itu|yang itu)\b/.test(q)) return true;
+  if (/\b(berapa hari lalu|brp hari lalu|yang sebelumnya|kalau totalnya|hari lalu itu|yang itu)\b/.test(q)) return true;
   return q.split(/\s+/).filter(Boolean).length <= 6 && FOLLOW_UP_PATTERNS.test(q);
 }
 
@@ -61,7 +76,7 @@ export function daysBetweenIso(fromIso: string, toIso: string): number | null {
   return Math.round((to - from) / 86400000);
 }
 
-const QUESTION_WORDS = /\b(berapa|kenapa|mengapa|gimana|bagaimana|apa|apakah|kapan|mana|siapa|saran|tips|menurutmu|jelaskan|tolong|bisakah|bolehkah|haruskah|boros|hemat|aman|rekomendasi|paling|terbesar|terboros|terbanyak|tersering|terakhir|total|rata-rata)\b/;
+const QUESTION_WORDS = /\b(berapa|brp|kenapa|mengapa|gimana|bagaimana|apa|apakah|kapan|mana|siapa|saran|tips|menurutmu|jelaskan|tolong|bisakah|bolehkah|haruskah|boros|hemat|aman|rekomendasi|paling|terbesar|terboros|terbanyak|tersering|terakhir|total|rata-rata)\b/;
 
 export function looksLikeQuestion(text: string): boolean {
   const q = text.toLowerCase().trim();
@@ -109,27 +124,39 @@ export async function askHematWoiAi(
   const url = Deno.env.get("HEMATWOI_AI_WEBHOOK_URL") ?? "";
   const secret = Deno.env.get("HEMATWOI_AI_SHARED_SECRET") ?? "";
   if (!url || !secret) return { ok: false, reason: "not_configured" };
-  try {
-    const res = await fetchFn(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-hematwoi-secret": secret,
-      },
-      body: JSON.stringify({ question: question.slice(0, 1000), context: context.slice(0, 16000) }),
-      signal: AbortSignal.timeout(25000),
-    });
-    if (!res.ok) return { ok: false, reason: `http_${res.status}` };
-    const data = await res.json().catch(() => null) as { answer?: unknown } | null;
-    const rawAnswer = typeof data?.answer === "string" ? data.answer.trim() : "";
-    // User tidak mau header/branding "AI HematWoi" di balasan; strip bila
-    // model tetap menuliskannya di awal jawaban.
-    const answer = rawAnswer.replace(/^\s*(?:🤖\s*)?\*?\s*AI\s+HematWoi\s*\*?\s*(?:\n+|$)/i, "").trim();
-    if (!answer) return { ok: false, reason: "empty_answer" };
-    return { ok: true, answer: answer.slice(0, 3500) };
-  } catch (error) {
-    return { ok: false, reason: error instanceof Error ? error.name : "fetch_failed" };
+  // Retry sekali untuk kegagalan sesaat (429 limit token Groq per menit,
+  // 5xx, timeout/jaringan). Kuota Groq dipakai bersama bot loker, jadi
+  // dua pertanyaan berurutan bisa kena limit menit yang sama.
+  let last: AiAnswer = { ok: false, reason: "fetch_failed" };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 1500));
+    try {
+      const res = await fetchFn(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-hematwoi-secret": secret,
+        },
+        body: JSON.stringify({ question: question.slice(0, 1000), context: context.slice(0, 16000) }),
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!res.ok) {
+        last = { ok: false, reason: `http_${res.status}` };
+        if (res.status === 429 || res.status >= 500) continue;
+        return last;
+      }
+      const data = await res.json().catch(() => null) as { answer?: unknown } | null;
+      const rawAnswer = typeof data?.answer === "string" ? data.answer.trim() : "";
+      // User tidak mau header/branding "AI HematWoi" di balasan; strip bila
+      // model tetap menuliskannya di awal jawaban.
+      const answer = rawAnswer.replace(/^\s*(?:🤖\s*)?\*?\s*AI\s+HematWoi\s*\*?\s*(?:\n+|$)/i, "").trim();
+      if (!answer) return { ok: false, reason: "empty_answer" };
+      return { ok: true, answer: answer.slice(0, 3500) };
+    } catch (error) {
+      last = { ok: false, reason: error instanceof Error ? error.name : "fetch_failed" };
+    }
   }
+  return last;
 }
 
 // ---- Query data dinamis dua tahap ----

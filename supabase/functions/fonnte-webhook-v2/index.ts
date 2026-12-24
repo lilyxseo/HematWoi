@@ -1,6 +1,6 @@
 import { detailedReceipt, parseHistoryDeleteCommand, parseAdjustCommand, quickEditAlias, selectPendingChoice, splitRecordingLines, correctCommandTypo, matchUniqueName } from "./recording.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
-import { AI_BASE_KNOWLEDGE, askHematWoiAi, buildAiQuerySpecPrompt, daysBetweenIso, extractAnswerDates, looksLikeAnalysisQuestion, looksLikeFollowUp, looksLikeIncompleteCommand, needsDataQuery, parseAiQuerySpec, type AiQuerySpec } from "./ai.ts";
+import { AI_BASE_KNOWLEDGE, askHematWoiAi, buildAiQuerySpecPrompt, daysBetweenIso, extractAnswerDates, isDaysAgoFollowUp, looksLikeAnalysisQuestion, looksLikeFollowUp, looksLikeIncompleteCommand, needsDataQuery, parseAiQuerySpec, type AiQuerySpec } from "./ai.ts";
 
 type JsonValue = string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[];
 
@@ -4005,7 +4005,7 @@ async function handleUnknownMessage(
   // jawaban sebelumnya, tidak diserahkan ke tebakan AI.
   const conversation = await getLastAiConversation(userId, contextKey).catch(() => null);
   const isFollowUp = looksLikeFollowUp(message);
-  if (isFollowUp && conversation && /\bberapa hari (yang )?lalu\b/.test(message.toLowerCase()) && conversation.dates.length > 0) {
+  if (conversation && isDaysAgoFollowUp(message) && conversation.dates.length > 0) {
     const refDate = conversation.dates[0];
     const diff = daysBetweenIso(refDate, getTodayJakarta());
     if (diff !== null) {
@@ -4090,6 +4090,21 @@ async function handleUnknownMessage(
     };
   }
   console.log("[AI UNKNOWN FALLBACK]", { reason: ai.reason });
+  // AI gagal (mis. limit token per menit) tapi ada konteks percakapan:
+  // jawab dari konteks terakhir agar tetap nyambung, bukan pesan generik.
+  if (isFollowUp && conversation) {
+    const reply = [
+      "AI lagi kena limit sebentar, tapi dari jawaban terakhir tadi:",
+      "",
+      conversation.answer.slice(0, 800),
+      "",
+      "Tanya lagi semenit lagi ya kalau mau dihitung/dijelaskan lebih lanjut.",
+    ].join("\n");
+    return {
+      reply,
+      parsedLog: { command: "ai_unknown_question", answered: false, reason: ai.reason, querySource: "conversation_context_fallback", question: message.slice(0, 500), answer: reply, dates: conversation.dates },
+    };
+  }
   return {
     reply: [
       "Maaf, AI sedang tidak bisa menjawab sekarang.",
@@ -10103,7 +10118,9 @@ Deno.serve(async (req: Request) => {
       const { data: aiAccountRows, error: aiAccountError } = await getAccountsBaseQuery(userId, "id,name,type");
       if (aiAccountError) throw aiAccountError;
       const unknown = await handleUnknownMessage(userId, message, (aiAccountRows ?? []) as Array<{ id: string; name: string; type: string }>, contextKey);
-      if (unknown.parsedLog.answered === true) {
+      if (unknown.parsedLog.answered === true || unknown.parsedLog.querySource === "conversation_context_fallback") {
+        // Fallback konteks percakapan lebih nyambung daripada Smart Search
+        // untuk pertanyaan lanjutan saat AI kena limit.
         reply = unknown.reply;
         parsedLog = unknown.parsedLog;
       } else {

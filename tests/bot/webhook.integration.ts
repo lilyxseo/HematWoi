@@ -673,5 +673,51 @@ Deno.test('follow-up without context asks clarification, not other topic', async
   assert(latestReply().includes('Maksudnya yang mana'), latestReply());
   assert(!latestReply().includes('paling boros'), latestReply());
 });
+Deno.test('follow-up brp hari lalu (singkatan) deterministic 6 hari, no AI', async () => {
+  setup();
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const daysAgo = (n: number) => { const d = new Date(jakarta); d.setDate(jakarta.getDate() - n); return iso(d); };
+  db.categories.push({ id: 'bensin-id', user_id: 'user-1', name: 'Bensin', type: 'expense' });
+  db.transactions = [
+    { id: 'p1', user_id: 'user-1', category_id: 'bensin-id', account_id: 'cash-id', type: 'expense', amount: 45000, date: daysAgo(6), title: 'bensin' },
+  ];
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', titleContains: 'bensin', type: 'expense', dateFrom: daysAgo(365), dateTo: daysAgo(0), groupBy: 'none', metric: 'sum', sort: 'date', order: 'desc', limit: 5 });
+  aiAnswerText = `*Terakhir beli bensin:* ${daysAgo(6)}, Rp45.000 (kategori Bensin, akun Cash).`;
+  await send('terakhir beli bensin');
+  assert(latestReply().includes('Rp45.000'), latestReply());
+  const callsBefore = aiCalls.length;
+  // Skenario persis laporan user 2026-12-24 18.28.
+  const response = await send('brp hari lalu');
+  assert(response.status === 200);
+  assert(latestReply().includes('6 hari lalu'), latestReply());
+  assert(!latestReply().includes('tidak bisa menjawab'), latestReply());
+  assert(aiCalls.length === callsBefore, 'brp hari lalu must be deterministic, no AI call');
+  // Variasi singkatan/santai lain juga deterministik.
+  for (const variant of ['brp hari yg lalu?', 'udah berapa hari', 'sudah brp lama', 'kapan itu', 'itu kapan']) {
+    await send(variant);
+    assert(latestReply().includes('6 hari lalu'), `${variant} -> ${latestReply()}`);
+    assert(aiCalls.length === callsBefore, `${variant} must not call AI`);
+  }
+  // Pertanyaan data mandiri tidak salah tertangkap pola selisih hari.
+  aiAnswerText = 'Pengeluaran 7 hari lalu totalnya Rp10.000.';
+  await send('pengeluaran 7 hari lalu berapa');
+  assert(aiCalls.length > callsBefore, 'independent data question must reach AI');
+  assert(!latestReply().includes('6 hari lalu'), latestReply());
+});
+Deno.test('follow-up when AI down falls back to conversation context', async () => {
+  setup();
+  db.transactions = [
+    { id: 'j1', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 20000, date: '2026-12-20', title: 'kopi' },
+  ];
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', titleContains: 'kopi', type: 'expense', groupBy: 'none', metric: 'sum', limit: 5 });
+  aiAnswerText = 'Total kopi terakhir Rp20.000.';
+  await send('total kopi berapa');
+  aiOK = false;
+  const response = await send('kalau totalnya yang sebelumnya berapa');
+  assert(response.status === 200);
+  assert(latestReply().includes('Total kopi terakhir Rp20.000'), latestReply());
+  assert(!latestReply().includes('Maaf, AI sedang tidak bisa menjawab'), latestReply());
+});
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });
