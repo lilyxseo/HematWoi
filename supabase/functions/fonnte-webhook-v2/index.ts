@@ -3680,7 +3680,7 @@ async function buildAiFinanceContext(userId: string): Promise<string> {
     .join("\n");
 
   const context = [
-    "Instruksi menjawab: jawab langsung memakai angka di konteks ini, persis seperti tertulis, jangan mengarang rincian kategori/item yang tidak ada di konteks. Untuk pertanyaan item/jajan paling sering, gunakan data frekuensi item di bawah. Untuk pertanyaan hari paling boros tanpa menyebut jendela waktu, jawab dari jendela terluas yang tersedia (30 hari terakhir) dan sebutkan jendelanya; bila user menyebut minggu ini/bulan ini, pakai jendela itu. Rincian kategori hari paling boros ambil dari baris hari paling boros jendela yang sama, bukan dari transaksi terakhir. Jangan menyuruh user memakai perintah bot atau membuka laporan untuk data yang sudah ada di konteks, dan jangan bilang data tidak tersedia untuk hal yang ada di konteks. Bila data yang ditanya benar-benar kosong, katakan kosong dengan jelas. Bahasa Indonesia santai, format WhatsApp, singkat, sebut angka pentingnya.",
+    "Instruksi menjawab: jawab langsung memakai angka di konteks ini, persis seperti tertulis, jangan mengarang rincian kategori/item yang tidak ada di konteks. Untuk pertanyaan item/jajan paling sering, gunakan data frekuensi item di bawah. Untuk pertanyaan hari paling boros tanpa menyebut jendela waktu, jawab dari jendela terluas yang tersedia (30 hari terakhir) dan sebutkan jendelanya; bila user menyebut minggu ini/bulan ini, pakai jendela itu. Rincian kategori hari paling boros ambil dari baris hari paling boros jendela yang sama, bukan dari transaksi terakhir. Jangan menyuruh user memakai perintah bot atau membuka laporan untuk data yang sudah ada di konteks, dan jangan bilang data tidak tersedia untuk hal yang ada di konteks. Bila data yang ditanya benar-benar kosong, katakan kosong dengan jelas. Bahasa Indonesia santai, format WhatsApp, singkat, sebut angka pentingnya. Langsung isi jawaban, jangan tulis header atau branding apa pun di awal.",
     `Tanggal hari ini: ${today} (Asia/Jakarta). Minggu ini = Senin ${week.weekStart} sampai hari ini.`,
     items30.length > 0
       ? `Item pengeluaran paling sering 30 hari terakhir (judul, frekuensi, total, kategori dominan):\n${itemLines(items30)}`
@@ -3755,14 +3755,14 @@ async function handleUnknownMessage(
   const ai = await askHematWoiAi(message, context);
   if (ai.ok) {
     return {
-      reply: `🤖 *AI HematWoi*\n\n${ai.answer}`,
+      reply: ai.answer,
       parsedLog: { command: "ai_unknown_question", answered: true },
     };
   }
   console.log("[AI UNKNOWN FALLBACK]", { reason: ai.reason });
   return {
     reply: [
-      "🤖 Maaf, AI sedang tidak bisa menjawab sekarang.",
+      "Maaf, AI sedang tidak bisa menjawab sekarang.",
       "",
       "Perintah yang dikenali tetap jalan. Ketik *menu* untuk bantuan, atau *ai* untuk contoh pertanyaan.",
     ].join("\n"),

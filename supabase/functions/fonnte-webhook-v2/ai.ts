@@ -63,7 +63,10 @@ export async function askHematWoiAi(
     });
     if (!res.ok) return { ok: false, reason: `http_${res.status}` };
     const data = await res.json().catch(() => null) as { answer?: unknown } | null;
-    const answer = typeof data?.answer === "string" ? data.answer.trim() : "";
+    const rawAnswer = typeof data?.answer === "string" ? data.answer.trim() : "";
+    // User tidak mau header/branding "AI HematWoi" di balasan; strip bila
+    // model tetap menuliskannya di awal jawaban.
+    const answer = rawAnswer.replace(/^\s*(?:🤖\s*)?\*?\s*AI\s+HematWoi\s*\*?\s*(?:\n+|$)/i, "").trim();
     if (!answer) return { ok: false, reason: "empty_answer" };
     return { ok: true, answer: answer.slice(0, 3500) };
   } catch (error) {

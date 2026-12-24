@@ -19,7 +19,7 @@ globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
   if (String(url) === 'https://n8n.example.test/webhook/hematwoi-ai') {
     aiCalls.push(JSON.parse(String(init?.body)));
     if (!aiOK) return Promise.resolve(new Response('down', { status: 502 }));
-    return Promise.resolve(Response.json({ answer: 'Pengeluaranmu bulan ini masih aman.' }));
+    return Promise.resolve(Response.json({ answer: '🤖 *AI HematWoi*\n\nPengeluaranmu bulan ini masih aman.' }));
   }
   if (String(url) !== 'https://api.fonnte.com/send') throw new Error('Unexpected network destination');
   replies.push(String((init?.body as FormData).get('message')));
@@ -338,7 +338,7 @@ Deno.test('unknown question is answered by the AI with finance context', async (
   assert(aiCalls.length === 1, 'AI was not called for unknown question');
   assert(aiCalls[0].question.includes('boros'));
   assert(aiCalls[0].context.includes('Saldo total'));
-  assert(latestReply().includes('AI HematWoi'));
+  assert(!latestReply().includes('AI HematWoi'), latestReply());
   assert(latestReply().includes('masih aman'));
   assert(active().length === before, 'AI path must not mutate transactions');
 });
@@ -404,7 +404,7 @@ Deno.test('kategori analysis question goes to AI, not category lookup', async ()
   assert(response.status === 200);
   assert(aiCalls.length === 1, 'analysis question must call AI');
   assert(aiCalls[0].question.includes('paling boros'));
-  assert(latestReply().includes('AI HematWoi'), latestReply());
+  assert(!latestReply().includes('AI HematWoi'), latestReply());
   assert(!latestReply().includes('Kategori Tidak Ditemukan'), latestReply());
   assert(active().length === 1, 'AI path must not mutate transactions');
   assert(active()[0].category_id === 'food-id');
