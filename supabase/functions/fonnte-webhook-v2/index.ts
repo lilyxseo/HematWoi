@@ -1,5 +1,6 @@
 import { detailedReceipt, parseHistoryDeleteCommand, parseAdjustCommand, quickEditAlias, selectPendingChoice, splitRecordingLines, correctCommandTypo, matchUniqueName } from "./recording.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
+import { askHematWoiAi, looksLikeIncompleteCommand } from "./ai.ts";
 
 type JsonValue = string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[];
 
@@ -3423,6 +3424,75 @@ async function handleAiFinanceChat(userId: string, question: string): Promise<{ 
 
 async function handleAiQuestion(userId: string, question: string): Promise<{ reply: string; intent: AiIntent; keyword?: string | null; period?: string }> {
   return await handleAiFinanceChat(userId, question);
+}
+
+// Pesan yang tidak ada di daftar perintah: bisa jadi pertanyaan, jadi dijawab
+// AI (Groq lewat n8n) dengan konteks keuangan user sendiri. Pesan mirip
+// perintah tapi tidak lengkap tetap klarifikasi existing, bukan ke AI.
+async function handleUnknownMessage(
+  userId: string,
+  message: string,
+  accounts: Array<{ id: string; name: string; type: string }>,
+): Promise<{ reply: string; parsedLog: Record<string, JsonValue> }> {
+  const categories = await getUserCategories(userId).catch(() => []);
+  const knownNames = [...categories.map((c) => c.name), ...accounts.map((a) => a.name)];
+  if (looksLikeIncompleteCommand(message, knownNames)) {
+    return {
+      reply: [
+        "⚠️ Sepertinya mau catat transaksi, tapi nominalnya belum ada.",
+        "",
+        "Contoh:",
+        "• makan siang 25rb cash",
+        "• transport 15rb seabank",
+        "",
+        "Ketik *menu* untuk bantuan.",
+      ].join("\n"),
+      parsedLog: { command: "incomplete_recording_clarification" },
+    };
+  }
+
+  let context = "";
+  try {
+    const month = getMonthRangeJakarta();
+    const [balance, summary, tops, recent] = await Promise.all([
+      getRealtimeBalanceSummary(userId),
+      getTransactionSummaryByRange(userId, month.start, month.end),
+      getTopExpenseCategoriesByRange(userId, month.start, month.end, 5),
+      supabase.from("transactions").select("date,title,amount,type").eq("user_id", userId).is("deleted_at", null).order("date", { ascending: false }).limit(10),
+    ]);
+    const accountLines = balance.accounts.map((a) => `- ${a.name}: ${formatSignedIDR(a.balance)}`).join("\n");
+    const topLines = tops.map((t) => `- ${t.name}: ${formatIDR(t.total)}`).join("\n");
+    const recentLines = ((recent.data ?? []) as Array<Record<string, JsonValue>>)
+      .map((t) => `- ${String(t.date)} ${String(t.title)} ${String(t.type)} ${formatIDR(Number(t.amount ?? 0))}`)
+      .join("\n");
+    context = [
+      `Tanggal hari ini: ${getTodayJakarta()} (Asia/Jakarta)`,
+      `Saldo total: ${formatSignedIDR(balance.total)} (cash ${formatSignedIDR(balance.cash)}, non-cash ${formatSignedIDR(balance.nonCash)})`,
+      accountLines ? `Saldo per akun:\n${accountLines}` : "",
+      `Bulan ini: pemasukan ${formatIDR(summary.income)}, pengeluaran ${formatIDR(summary.expense)}, selisih ${formatSignedIDR(summary.net)}`,
+      topLines ? `Pengeluaran terbesar per kategori bulan ini:\n${topLines}` : "Belum ada pengeluaran bulan ini.",
+      recentLines ? `Transaksi terakhir:\n${recentLines}` : "",
+    ].filter(Boolean).join("\n");
+  } catch (_error) {
+    context = `Tanggal hari ini: ${getTodayJakarta()} (Asia/Jakarta). Data keuangan sedang tidak terbaca.`;
+  }
+
+  const ai = await askHematWoiAi(message, context);
+  if (ai.ok) {
+    return {
+      reply: `🤖 *AI HematWoi*\n\n${ai.answer}`,
+      parsedLog: { command: "ai_unknown_question", answered: true },
+    };
+  }
+  console.log("[AI UNKNOWN FALLBACK]", { reason: ai.reason });
+  return {
+    reply: [
+      "🤖 Maaf, AI sedang tidak bisa menjawab sekarang.",
+      "",
+      "Perintah yang dikenali tetap jalan. Ketik *menu* untuk bantuan, atau *ai* untuk contoh pertanyaan.",
+    ].join("\n"),
+    parsedLog: { command: "ai_unknown_question", answered: false, reason: ai.reason },
+  };
 }
 
 function normalizeHistoryTitle(text: string): { normalized: string; words: string[] } {
@@ -9720,7 +9790,9 @@ Deno.serve(async (req: Request) => {
             const accounts = (accountRows ?? []) as Array<{ id: string; name: string; type: string }>;
             const naturalTx = parseNaturalTransactionMessage(normalized, accounts);
             if (!naturalTx) {
-              reply = "❌ Format tidak dikenali. Ketik menu untuk bantuan.";
+              const unknown = await handleUnknownMessage(userId, message, accounts);
+              reply = unknown.reply;
+              parsedLog = unknown.parsedLog;
             } else if ("error" in naturalTx) {
               reply = ["⚠️ Format tanggal tidak valid.", "", "Gunakan format:", "31/05"].join("\n");
             } else {

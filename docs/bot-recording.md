@@ -13,6 +13,14 @@
 
 Akun eksplisit pada pesan selalu didahulukan. Berikutnya aturan koreksi untuk judul yang sama, akun default, lalu prediksi riwayat lama jika pembelajaran aktif. Koreksi akun disimpan berdasarkan judul yang dinormalisasi; ini bukan model AI eksternal.
 
+## Pertanyaan bebas (AI)
+
+- Semua perintah yang dikenali (catat, koreksi, undo, saldo, budget, history, menu, preferensi, dll.) diproses jalur biasa tanpa AI.
+- Hanya pesan yang tidak ada di daftar perintah yang diteruskan ke AI sebagai pertanyaan, dijawab Groq GPT-OSS 120B lewat workflow n8n **HematWoi AI** (`https://n8n.bydrz.app/webhook/hematwoi-ai`, credential Groq existing di n8n) dengan konteks ringkas data keuangan pengguna itu sendiri (saldo, ringkasan bulan ini, kategori terbesar, transaksi terakhir). AI hanya membaca, tidak mengubah data.
+- Pesan mirip perintah pencatatan tapi tidak lengkap (menyebut kategori/akun tanpa nominal, atau diawali kata perintah) tetap masuk klarifikasi existing, bukan ke AI.
+- Autentikasi webhook memakai shared secret yang dibuat dan dirotasi otomatis tiap deploy oleh GitHub Actions: dipasang sebagai Supabase secret `HEMATWOI_AI_SHARED_SECRET` + `HEMATWOI_AI_WEBHOOK_URL`, dan dikirim ke n8n lewat webhook `hematwoi-ai-setup` yang memverifikasi token OIDC GitHub Actions repo ini. Tidak ada API key yang dimasukkan manual.
+- Bila AI/n8n tidak terjangkau, bot membalas fallback jujur + petunjuk `menu`; perintah biasa tetap jalan dan tidak ada transaksi tercatat ulang.
+
 ## Banyak transaksi
 
 Kirim satu transaksi per baris, maksimal 20 baris:

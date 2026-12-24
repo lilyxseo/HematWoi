@@ -11,13 +11,22 @@ Deno.serve = originalServe;
 const originalFetch = globalThis.fetch;
 let deliveryOK = true;
 let replies: string[] = [];
+let aiCalls: Array<{ question: string; context: string }> = [];
+let aiOK = true;
+Deno.env.set('HEMATWOI_AI_WEBHOOK_URL', 'https://n8n.example.test/webhook/hematwoi-ai');
+Deno.env.set('HEMATWOI_AI_SHARED_SECRET', 'test-only-secret');
 globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
+  if (String(url) === 'https://n8n.example.test/webhook/hematwoi-ai') {
+    aiCalls.push(JSON.parse(String(init?.body)));
+    if (!aiOK) return Promise.resolve(new Response('down', { status: 502 }));
+    return Promise.resolve(Response.json({ answer: 'Pengeluaranmu bulan ini masih aman.' }));
+  }
   if (String(url) !== 'https://api.fonnte.com/send') throw new Error('Unexpected network destination');
   replies.push(String((init?.body as FormData).get('message')));
   return Promise.resolve(Response.json({ status: deliveryOK }));
 }) as typeof fetch;
 let sequence = 0;
-function setup() { reset(); deliveryOK = true; replies = []; }
+function setup() { reset(); deliveryOK = true; replies = []; aiCalls = []; aiOK = true; }
 async function send(message: string, id: string | undefined = `test-${sequence++}`, extra = {}) {
   return await handler(new Request('http://localhost/webhook', { method: 'POST', body: JSON.stringify({ sender: '628123456789', message, id, ...extra }) }));
 }
@@ -314,6 +323,40 @@ Deno.test('an uncertain request is never automatically rerun', async () => {
   db.whatsapp_inbound_requests = [{id:'uncertain',user_id:'user-1',context_key:'628123456789',message_id:':uncertain',state:'review'}];
   const response = await send('makan 25rb cash','uncertain');
   assert((await response.json()).reason === 'manual_review_required'); assert(active().length === 0);
+});
+Deno.test('known commands never call the AI', async () => {
+  setup(); await send('makan 25rb cash');
+  assert(active().length === 1); assert(aiCalls.length === 0);
+  await send('menu'); assert(aiCalls.length === 0);
+  await send('saldo'); assert(aiCalls.length === 0);
+});
+Deno.test('unknown question is answered by the AI with finance context', async () => {
+  setup(); await send('makan 25rb cash');
+  const before = active().length;
+  const response = await send('menurutmu bulan ini aku boros di mana?');
+  assert(response.status === 200);
+  assert(aiCalls.length === 1, 'AI was not called for unknown question');
+  assert(aiCalls[0].question.includes('boros'));
+  assert(aiCalls[0].context.includes('Saldo total'));
+  assert(latestReply().includes('AI HematWoi'));
+  assert(latestReply().includes('masih aman'));
+  assert(active().length === before, 'AI path must not mutate transactions');
+});
+Deno.test('incomplete recording-like message stays in clarification, not AI', async () => {
+  setup();
+  const response = await send('makan cash');
+  assert(response.status === 200);
+  assert(aiCalls.length === 0, 'incomplete command must not go to AI');
+  assert(active().length === 0);
+  assert(latestReply().includes('nominalnya belum ada'), latestReply());
+});
+Deno.test('unknown question falls back honestly when AI is unreachable', async () => {
+  setup(); aiOK = false;
+  const response = await send('gimana caranya biar lebih hemat?');
+  assert(response.status === 200);
+  assert(aiCalls.length === 1);
+  assert(latestReply().includes('AI sedang tidak bisa menjawab'), latestReply());
+  assert(latestReply().includes('menu'));
 });
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });
