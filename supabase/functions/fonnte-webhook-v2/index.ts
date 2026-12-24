@@ -9982,6 +9982,17 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    // Setiap pesan harus mendapat balasan: jalur mana pun yang berakhir
+    // tanpa reply diganti fallback jujur + petunjuk menu, bukan diam.
+    if (!reply.trim()) {
+      reply = [
+        "🤖 Maaf, saya belum bisa menjawab pesan itu sekarang.",
+        "",
+        "Ketik *menu* untuk bantuan, atau *ai* untuk contoh pertanyaan.",
+      ].join("\n");
+      parsedLog = { ...parsedLog, command: "empty_reply_fallback" };
+    }
+
     await logMessage({ wa_message_id: waMessageId, phone: contextKey, user_id: userId, raw_text: message, parsed: parsedLog, status: "success", error_message: null });
     const { error: saveError } = await supabase.from("whatsapp_inbound_requests").update({ state: "ready", reply, parsed: parsedLog, updated_at: new Date().toISOString() }).eq("id", requestId).eq("state", "processing");
     if (saveError) throw saveError;
