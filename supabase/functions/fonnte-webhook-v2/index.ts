@@ -1,6 +1,6 @@
 import { detailedReceipt, parseHistoryDeleteCommand, parseAdjustCommand, quickEditAlias, selectPendingChoice, splitRecordingLines, correctCommandTypo, matchUniqueName } from "./recording.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
-import { askHematWoiAi, buildAiQuerySpecPrompt, looksLikeAnalysisQuestion, looksLikeIncompleteCommand, needsDataQuery, parseAiQuerySpec, type AiQuerySpec } from "./ai.ts";
+import { AI_BASE_KNOWLEDGE, askHematWoiAi, buildAiQuerySpecPrompt, daysBetweenIso, extractAnswerDates, looksLikeAnalysisQuestion, looksLikeFollowUp, looksLikeIncompleteCommand, needsDataQuery, parseAiQuerySpec, type AiQuerySpec } from "./ai.ts";
 
 type JsonValue = string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[];
 
@@ -3938,6 +3938,42 @@ async function executeAiQuerySpec(
   return lines.join("\n").slice(0, 6000);
 }
 
+// Konteks percakapan AI terakhir per user+chat, disimpan di parsed log
+// whatsapp_message_logs (pola sesi yang sama dengan calculator/history),
+// TTL 60 menit. Tanpa tabel/schema baru.
+const AI_CONTEXT_TTL_MS = 60 * 60 * 1000;
+type AiConversationContext = { question: string; answer: string; dates: string[]; createdAt: string };
+async function getLastAiConversation(userId: string, contextKey: string): Promise<AiConversationContext | null> {
+  if (!contextKey) return null;
+  const { data, error } = await supabase
+    .from("whatsapp_message_logs")
+    .select("created_at,parsed")
+    .eq("user_id", userId)
+    .eq("phone", contextKey)
+    .eq("status", "success")
+    .order("created_at", { ascending: false })
+    .limit(30);
+  if (error) throw error;
+  for (const log of (data ?? []) as Array<Record<string, JsonValue>>) {
+    const parsed = (log.parsed ?? null) as Record<string, JsonValue> | null;
+    if (parsed?.command !== "ai_unknown_question" || parsed?.answered !== true) continue;
+    const createdAt = String(log.created_at ?? "");
+    if (!createdAt || Date.now() - Date.parse(createdAt) > AI_CONTEXT_TTL_MS) return null;
+    const question = String(parsed.question ?? "").trim();
+    const answer = String(parsed.answer ?? "").trim();
+    if (!question || !answer) return null;
+    const dates = Array.isArray(parsed.dates) ? parsed.dates.map(String) : extractAnswerDates(answer);
+    return { question, answer, dates, createdAt };
+  }
+  return null;
+}
+
+function formatIndonesianDate(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  if (!year || !month || !day) return iso;
+  return `${day} ${HISTORY_MONTH_NAMES[month - 1] ?? month} ${year}`;
+}
+
 // Pesan yang tidak ada di daftar perintah: bisa jadi pertanyaan, jadi dijawab
 // AI (Groq lewat n8n) dengan konteks keuangan user sendiri. Pesan mirip
 // perintah tapi tidak lengkap tetap klarifikasi existing, bukan ke AI.
@@ -3945,6 +3981,7 @@ async function handleUnknownMessage(
   userId: string,
   message: string,
   accounts: Array<{ id: string; name: string; type: string }>,
+  contextKey = "",
 ): Promise<{ reply: string; parsedLog: Record<string, JsonValue> }> {
   const categories = await getUserCategories(userId).catch(() => []);
   const knownNames = [...categories.map((c) => c.name), ...accounts.map((a) => a.name)];
@@ -3963,11 +4000,54 @@ async function handleUnknownMessage(
     };
   }
 
+  // Konteks percakapan terakhir (TTL 60 menit) agar pertanyaan lanjutan
+  // nyambung. "Berapa hari lalu itu" dijawab deterministik dari tanggal
+  // jawaban sebelumnya, tidak diserahkan ke tebakan AI.
+  const conversation = await getLastAiConversation(userId, contextKey).catch(() => null);
+  const isFollowUp = looksLikeFollowUp(message);
+  if (isFollowUp && conversation && /\bberapa hari (yang )?lalu\b/.test(message.toLowerCase()) && conversation.dates.length > 0) {
+    const refDate = conversation.dates[0];
+    const diff = daysBetweenIso(refDate, getTodayJakarta());
+    if (diff !== null) {
+      const reply = diff === 0
+        ? `Itu hari ini (${formatIndonesianDate(refDate)}).`
+        : diff === 1
+        ? `Itu kemarin, 1 hari lalu (${formatIndonesianDate(refDate)}).`
+        : diff > 1
+        ? `Itu ${diff} hari lalu (${formatIndonesianDate(refDate)}, hari ini ${formatIndonesianDate(getTodayJakarta())}).`
+        : `Itu ${Math.abs(diff)} hari lagi (${formatIndonesianDate(refDate)}).`;
+      return {
+        reply,
+        parsedLog: { command: "ai_unknown_question", answered: true, querySource: "conversation_context", question: message.slice(0, 500), answer: reply, dates: [refDate] },
+      };
+    }
+  }
+  if (isFollowUp && !conversation && message.trim().split(/\s+/).length <= 5 &&
+    !/\b(pengeluaran|pemasukan|saldo|jajan|bensin|makan|budget|hutang|kategori|akun|transaksi|gaji)\b/.test(message.toLowerCase())) {
+    return {
+      reply: "Maksudnya yang mana? Sebutkan lagi ya, misalnya *terakhir beli bensin* atau *total jajan bulan lalu*, nanti kujawab dari datamu.",
+      parsedLog: { command: "ai_followup_no_context", answered: false },
+    };
+  }
+  const conversationText = conversation
+    ? `Pertanyaan user sebelumnya: ${conversation.question}\nJawaban sebelumnya: ${conversation.answer.slice(0, 800)}${conversation.dates.length ? `\nTanggal yang disebut di jawaban sebelumnya: ${conversation.dates.join(", ")}. Hari ini: ${getTodayJakarta()}.` : ""}`
+    : "";
+
   let context = "";
   try {
     context = await buildAiFinanceContext(userId);
   } catch (_error) {
     context = `Tanggal hari ini: ${getTodayJakarta()} (Asia/Jakarta). Data keuangan sedang tidak terbaca.`;
+  }
+  if (conversationText) {
+    context = [
+      AI_BASE_KNOWLEDGE,
+      `Konteks percakapan sebelumnya (pakai hanya bila pertanyaan sekarang merujuk ke sini, mis. 'itu/tadi/nya/berapa hari lalu'; pertanyaan mandiri jawab mandiri):\n${conversationText}`,
+      "",
+      context,
+    ].join("\n").slice(0, 16000);
+  } else {
+    context = `${AI_BASE_KNOWLEDGE}\n\n${context}`.slice(0, 16000);
   }
 
   // Dua tahap untuk pertanyaan data: AI mengeluarkan query spec JSON,
@@ -3982,6 +4062,7 @@ async function handleUnknownMessage(
         getTodayJakarta(),
         categories.map((c) => c.name),
         accounts.map((a) => a.name),
+        conversationText,
       );
       const stage1 = await askHematWoiAi(prompt.question, prompt.context);
       const spec = stage1.ok ? parseAiQuerySpec(stage1.answer) : null;
@@ -4005,7 +4086,7 @@ async function handleUnknownMessage(
   if (ai.ok) {
     return {
       reply: ai.answer,
-      parsedLog: { command: "ai_unknown_question", answered: true, querySource },
+      parsedLog: { command: "ai_unknown_question", answered: true, querySource, question: message.slice(0, 500), answer: ai.answer.slice(0, 1200), dates: extractAnswerDates(ai.answer) },
     };
   }
   console.log("[AI UNKNOWN FALLBACK]", { reason: ai.reason });
@@ -9576,7 +9657,7 @@ Deno.serve(async (req: Request) => {
         console.log("[ROUTE MATCH]", { route: "ai_analysis_question", normalized, isGroup, contextKey });
         const { data: aiAccountRows, error: aiAccountError } = await getAccountsBaseQuery(userId, "id,name,type");
         if (aiAccountError) throw aiAccountError;
-        const unknown = await handleUnknownMessage(userId, message, (aiAccountRows ?? []) as Array<{ id: string; name: string; type: string }>);
+        const unknown = await handleUnknownMessage(userId, message, (aiAccountRows ?? []) as Array<{ id: string; name: string; type: string }>, contextKey);
         reply = unknown.reply;
         parsedLog = unknown.parsedLog;
       } else {
@@ -10021,7 +10102,7 @@ Deno.serve(async (req: Request) => {
       // pertanyaan. Smart Search lama hanya fallback bila AI tidak bisa.
       const { data: aiAccountRows, error: aiAccountError } = await getAccountsBaseQuery(userId, "id,name,type");
       if (aiAccountError) throw aiAccountError;
-      const unknown = await handleUnknownMessage(userId, message, (aiAccountRows ?? []) as Array<{ id: string; name: string; type: string }>);
+      const unknown = await handleUnknownMessage(userId, message, (aiAccountRows ?? []) as Array<{ id: string; name: string; type: string }>, contextKey);
       if (unknown.parsedLog.answered === true) {
         reply = unknown.reply;
         parsedLog = unknown.parsedLog;
@@ -10056,7 +10137,7 @@ Deno.serve(async (req: Request) => {
       const question = message.trim().replace(/^ai\s+/i, "").trim();
       const { data: aiAccountRows, error: aiAccountError } = await getAccountsBaseQuery(userId, "id,name,type");
       if (aiAccountError) throw aiAccountError;
-      const unknown = await handleUnknownMessage(userId, question, (aiAccountRows ?? []) as Array<{ id: string; name: string; type: string }>);
+      const unknown = await handleUnknownMessage(userId, question, (aiAccountRows ?? []) as Array<{ id: string; name: string; type: string }>, contextKey);
       reply = unknown.reply;
       parsedLog = unknown.parsedLog;
     } else if (normalized === "minggu ini") {
@@ -10358,7 +10439,7 @@ Deno.serve(async (req: Request) => {
             const accounts = (accountRows ?? []) as Array<{ id: string; name: string; type: string }>;
             const naturalTx = parseNaturalTransactionMessage(normalized, accounts);
             if (!naturalTx) {
-              const unknown = await handleUnknownMessage(userId, message, accounts);
+              const unknown = await handleUnknownMessage(userId, message, accounts, contextKey);
               reply = unknown.reply;
               parsedLog = unknown.parsedLog;
             } else if ("error" in naturalTx) {

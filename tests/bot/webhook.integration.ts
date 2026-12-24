@@ -14,6 +14,7 @@ let replies: string[] = [];
 let aiCalls: Array<{ question: string; context: string }> = [];
 let aiOK = true;
 let aiSpecAnswer: string | null = null;
+let aiAnswerText = '🤖 *AI HematWoi*\n\nPengeluaranmu bulan ini masih aman.';
 Deno.env.set('HEMATWOI_AI_WEBHOOK_URL', 'https://n8n.example.test/webhook/hematwoi-ai');
 Deno.env.set('HEMATWOI_AI_SHARED_SECRET', 'test-only-secret');
 globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
@@ -24,14 +25,14 @@ globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
     if (String(body.question).startsWith('[QUERY_SPEC]')) {
       return Promise.resolve(Response.json({ answer: aiSpecAnswer ?? '{"source":"none"}' }));
     }
-    return Promise.resolve(Response.json({ answer: '🤖 *AI HematWoi*\n\nPengeluaranmu bulan ini masih aman.' }));
+    return Promise.resolve(Response.json({ answer: aiAnswerText }));
   }
   if (String(url) !== 'https://api.fonnte.com/send') throw new Error('Unexpected network destination');
   replies.push(String((init?.body as FormData).get('message')));
   return Promise.resolve(Response.json({ status: deliveryOK }));
 }) as typeof fetch;
 let sequence = 0;
-function setup() { reset(); deliveryOK = true; replies = []; aiCalls = []; aiOK = true; aiSpecAnswer = null; }
+function setup() { reset(); deliveryOK = true; replies = []; aiCalls = []; aiOK = true; aiSpecAnswer = null; aiAnswerText = '🤖 *AI HematWoi*\n\nPengeluaranmu bulan ini masih aman.'; }
 async function send(message: string, id: string | undefined = `test-${sequence++}`, extra = {}) {
   return await handler(new Request('http://localhost/webhook', { method: 'POST', body: JSON.stringify({ sender: '628123456789', message, id, ...extra }) }));
 }
@@ -623,6 +624,54 @@ Deno.test('terakhir beli bensin fallback finds pertalite when AI is down', async
   assert(response.status === 200);
   assert(latestReply().includes('pertalite'), latestReply());
   assert(!latestReply().includes('Belum ada transaksi'), latestReply());
+});
+Deno.test('follow-up berapa hari lalu itu uses previous answer date (6 hari)', async () => {
+  setup();
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const daysAgo = (n: number) => { const d = new Date(jakarta); d.setDate(jakarta.getDate() - n); return iso(d); };
+  db.categories.push({ id: 'bensin-id', user_id: 'user-1', name: 'Bensin', type: 'expense' });
+  db.transactions = [
+    { id: 'p1', user_id: 'user-1', category_id: 'bensin-id', account_id: 'cash-id', type: 'expense', amount: 45000, date: daysAgo(6), title: 'bensin' },
+  ];
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', titleContains: 'bensin', type: 'expense', dateFrom: daysAgo(365), dateTo: daysAgo(0), groupBy: 'none', metric: 'sum', sort: 'date', order: 'desc', limit: 5 });
+  aiAnswerText = `*Terakhir beli bensin:*\n📅 ${daysAgo(6)} – Rp45.000 (kategori Bensin, akun Cash)`;
+  await send('terakhir beli bensin');
+  assert(latestReply().includes(daysAgo(6)), latestReply());
+  // Pengetahuan dasar tertanam di prompt tahap-1 dan tahap-2.
+  assert(aiCalls[0].context.includes('Pengetahuan dasar'), aiCalls[0].context);
+  assert(aiCalls[0].context.includes('berapa hari lalu itu'), aiCalls[0].context);
+  assert(aiCalls.at(-1)!.context.includes('Pengetahuan dasar'), aiCalls.at(-1)!.context);
+  const callsBefore = aiCalls.length;
+  const response = await send('berapa hari lalu itu');
+  assert(response.status === 200);
+  assert(latestReply().includes('6 hari lalu'), latestReply());
+  assert(!latestReply().includes('paling boros'), latestReply());
+  assert(aiCalls.length === callsBefore, 'days-ago follow-up must be deterministic, no AI guess');
+});
+Deno.test('follow-up question receives previous conversation context', async () => {
+  setup();
+  db.transactions = [
+    { id: 'j1', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 20000, date: '2026-12-20', title: 'kopi' },
+  ];
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', titleContains: 'kopi', type: 'expense', groupBy: 'none', metric: 'sum', limit: 5 });
+  aiAnswerText = 'Total kopi terakhir Rp20.000.';
+  await send('total kopi berapa');
+  aiCalls = [];
+  aiAnswerText = 'Totalnya Rp20.000 seperti jawaban sebelumnya.';
+  await send('kalau totalnya yang sebelumnya berapa');
+  assert(aiCalls.length >= 1, 'follow-up should reach AI with context');
+  const stage1 = aiCalls[0];
+  assert(stage1.context.includes('Konteks percakapan sebelumnya'), stage1.context);
+  assert(stage1.context.includes('total kopi berapa'), stage1.context);
+  assert(aiCalls.at(-1)!.context.includes('Total kopi terakhir Rp20.000'), aiCalls.at(-1)!.context);
+});
+Deno.test('follow-up without context asks clarification, not other topic', async () => {
+  setup();
+  const response = await send('berapa hari lalu itu');
+  assert(response.status === 200);
+  assert(latestReply().includes('Maksudnya yang mana'), latestReply());
+  assert(!latestReply().includes('paling boros'), latestReply());
 });
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });
