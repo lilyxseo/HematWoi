@@ -58,7 +58,7 @@ export async function askHematWoiAi(
         "Content-Type": "application/json",
         "x-hematwoi-secret": secret,
       },
-      body: JSON.stringify({ question: question.slice(0, 1000), context: context.slice(0, 8000) }),
+      body: JSON.stringify({ question: question.slice(0, 1000), context: context.slice(0, 12000) }),
       signal: AbortSignal.timeout(25000),
     });
     if (!res.ok) return { ok: false, reason: `http_${res.status}` };

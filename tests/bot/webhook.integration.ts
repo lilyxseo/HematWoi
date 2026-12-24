@@ -430,5 +430,37 @@ Deno.test('kategori draft correction still completes the pending draft', async (
   assert(active()[0].category_id === 'food-id');
   assert(latestReply().includes('Tercatat'), latestReply());
 });
+Deno.test('paling sering jajan question gets item frequency context', async () => {
+  setup();
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const daysAgo = (n: number) => { const d = new Date(jakarta); d.setDate(jakarta.getDate() - n); return iso(d); };
+  db.categories.push({ id: 'transport-id', user_id: 'user-1', name: 'Transport', type: 'expense' });
+  db.transactions = [
+    { id: 'j1', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 15000, date: daysAgo(1), title: 'kopi' },
+    { id: 'j2', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 15000, date: daysAgo(2), title: 'beli kopi' },
+    { id: 'j3', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 20000, date: daysAgo(3), title: 'Kopi' },
+    { id: 'j4', user_id: 'user-1', category_id: 'transport-id', account_id: 'cash-id', type: 'expense', amount: 10000, date: daysAgo(1), title: 'ojek' },
+    { id: 'j5', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 25000, date: daysAgo(40), title: 'kopi lama' },
+  ];
+  db.goals = [{ id: 'g1', user_id: 'user-1', name: 'Dana darurat', target_amount: 1000000, current_amount: 250000 }];
+  db.debts = [{ id: 'd1', user_id: 'user-1', name: 'Budi', type: 'hutang', remaining_amount: 300000, status: 'active' }];
+  const response = await send('paling sering jajan apaa');
+  assert(response.status === 200);
+  assert(aiCalls.length === 1, 'AI was not called for jajan frequency question');
+  const ctx = aiCalls[0].context;
+  assert(ctx.includes('Item pengeluaran paling sering 30 hari terakhir'), ctx);
+  assert(/kopi: 3x, total Rp\s?50\.000, kategori Makan/i.test(ctx), ctx);
+  assert(ctx.includes('ojek: 1x'), ctx);
+  assert(!ctx.split('Transaksi terakhir')[0].includes('kopi lama'), ctx);
+  assert(ctx.includes('Rata-rata pengeluaran 30 hari terakhir'), ctx);
+  assert(ctx.includes('Hari paling boros minggu ini'), ctx);
+  assert(ctx.includes('Transaksi terbesar bulan ini'), ctx);
+  assert(ctx.includes('Goal aktif') && ctx.includes('Dana darurat') && ctx.includes('25%'), ctx);
+  assert(ctx.includes('total sisa hutang') && ctx.includes('300.000'), ctx);
+  assert(ctx.includes('frekuensi item'), ctx);
+  assert(ctx.length <= 12000, `context too long: ${ctx.length}`);
+  assert(active().length === 5, 'AI path must not mutate transactions');
+});
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });

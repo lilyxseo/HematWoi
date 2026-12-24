@@ -3502,25 +3502,129 @@ function shiftDateString(dateStr: string, days: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-// Konteks ringkas untuk AI: saldo, minggu ini (Senin–hari ini) dan bulan ini
-// per kategori, budget mingguan/bulanan + sisa, perbandingan minggu lalu.
-// Read-only dari data user sendiri; angka eksplisit supaya AI menjawab
-// langsung, bukan menyuruh user memakai perintah bot.
+// Judul item ternormalisasi untuk frekuensi jajan: huruf kecil, tanpa
+// angka/tanda baca, kata kerja awal dibuang supaya "beli kopi" dan "kopi"
+// terhitung item yang sama.
+function normalizeAiItemTitle(title: string): string {
+  const words = normalizeHistoryTitle(title).words
+    .filter((w) => !/^\d+$/.test(w));
+  while (words.length > 1 && ["beli", "bayar", "jajan", "topup", "isi"].includes(words[0])) words.shift();
+  return words.join(" ");
+}
+
+type AiItemStat = { title: string; count: number; total: number; category: string };
+
+function aggregateAiItems(
+  txs: Array<Record<string, JsonValue>>,
+  categoryNames: Map<string, string>,
+  limit: number,
+): AiItemStat[] {
+  const map = new Map<string, {
+    count: number; total: number;
+    variants: Map<string, number>;
+    categories: Map<string, { count: number; total: number }>;
+  }>();
+  for (const tx of txs) {
+    const rawTitle = String(tx.title ?? "").trim();
+    const key = normalizeAiItemTitle(rawTitle);
+    if (!key) continue;
+    const amount = Number(tx.amount ?? 0);
+    const entry = map.get(key) ?? { count: 0, total: 0, variants: new Map(), categories: new Map() };
+    entry.count += 1;
+    entry.total += amount;
+    entry.variants.set(rawTitle, (entry.variants.get(rawTitle) ?? 0) + 1);
+    const catName = categoryNames.get(String(tx.category_id ?? "")) ?? "-";
+    const cat = entry.categories.get(catName) ?? { count: 0, total: 0 };
+    cat.count += 1;
+    cat.total += amount;
+    entry.categories.set(catName, cat);
+    map.set(key, entry);
+  }
+  return [...map.values()]
+    .map((e) => ({
+      title: [...e.variants.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "-",
+      count: e.count,
+      total: e.total,
+      category: [...e.categories.entries()].sort((a, b) => b[1].count - a[1].count || b[1].total - a[1].total)[0]?.[0] ?? "-",
+    }))
+    .sort((a, b) => b.count - a.count || b.total - a.total)
+    .slice(0, limit);
+}
+
+// Konteks ringkas untuk AI: frekuensi item/judul (30 hari, minggu ini,
+// bulan ini), saldo, minggu ini (Senin–hari ini) dan bulan ini per kategori,
+// budget mingguan/bulanan + sisa, perbandingan minggu lalu, goal aktif,
+// utang/piutang, subscription. Read-only dari data user sendiri; angka
+// eksplisit supaya AI menjawab langsung, bukan menyuruh user memakai
+// perintah bot atau bilang data tidak tersedia.
 async function buildAiFinanceContext(userId: string): Promise<string> {
   const month = getMonthRangeJakarta();
   const week = getWeekRangeJakarta();
+  const today = getTodayJakarta();
+  const tomorrow = shiftDateString(today, 1);
+  const start30 = shiftDateString(today, -29);
+  const rangeStart = month.start < start30 ? month.start : start30;
   const prevWeekStart = shiftDateString(week.weekStart, -7);
-  const [balance, monthSummary, monthTops, weekSummary, weekTops, prevWeekSummary, recent, monthlyBudgets, weeklyBudgets] = await Promise.all([
+  const [balance, monthSummary, weekSummary, weekTops, prevWeekSummary, recent, monthlyBudgets, weeklyBudgets, expenseTxs, categoryRows, goals, debts, subscriptions] = await Promise.all([
     getRealtimeBalanceSummary(userId),
     getTransactionSummaryByRange(userId, month.start, month.end),
-    getTopExpenseCategoriesByRange(userId, month.start, month.end, 8),
     getTransactionSummaryByRange(userId, week.weekStart, week.end),
     getTopExpenseCategoriesByRange(userId, week.weekStart, week.end, 8),
     getTransactionSummaryByRange(userId, prevWeekStart, week.weekStart),
     supabase.from("transactions").select("date,title,amount,type").eq("user_id", userId).is("deleted_at", null).order("date", { ascending: false }).limit(8),
     getMonthlyBudgetsByPeriod(userId, getBudgetPeriodRange("monthly", "current")).catch(() => []),
     getWeeklyBudgetsForContext(userId, week.weekStart, week.end).catch(() => []),
+    supabase.from("transactions").select("date,title,amount,category_id")
+      .eq("user_id", userId).eq("type", "expense").is("deleted_at", null)
+      .gte("date", rangeStart).lt("date", tomorrow)
+      .order("date", { ascending: false }).limit(3000),
+    supabase.from("categories").select("id,name").eq("user_id", userId),
+    getGoalProgress(userId, "goal").catch(() => []),
+    getDebtStatusSummary(userId).catch(() => []),
+    getSubscriptionSummary(userId).catch(() => null),
   ]);
+
+  const categoryNames = new Map(((categoryRows.data ?? []) as Array<Record<string, JsonValue>>)
+    .map((c) => [String(c.id), String(c.name ?? "-")]));
+  const allExpense = ((expenseTxs.data ?? []) as Array<Record<string, JsonValue>>)
+    .filter((t) => String(t.date) <= today);
+  const inRange = (from: string) => allExpense.filter((t) => String(t.date) >= from);
+  const txs30 = inRange(start30);
+  const txsWeek = inRange(week.weekStart);
+  const txsMonth = inRange(month.start);
+
+  const itemLines = (items: AiItemStat[]) =>
+    items.map((i) => `- ${i.title}: ${i.count}x, total ${formatIDR(i.total)}, kategori ${i.category}`).join("\n");
+  const items30 = aggregateAiItems(txs30, categoryNames, 10);
+  const itemsWeek = aggregateAiItems(txsWeek, categoryNames, 5);
+  const itemsMonth = aggregateAiItems(txsMonth, categoryNames, 5);
+
+  const total30 = txs30.reduce((sum, t) => sum + Number(t.amount ?? 0), 0);
+  const avgDaily30 = total30 / 30;
+
+  const byDayWeek = new Map<string, number>();
+  for (const t of txsWeek) byDayWeek.set(String(t.date), (byDayWeek.get(String(t.date)) ?? 0) + Number(t.amount ?? 0));
+  const biggestDay = [...byDayWeek.entries()].sort((a, b) => b[1] - a[1])[0];
+  const dayNames = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+  const biggestDayText = biggestDay
+    ? `${dayNames[new Date(`${biggestDay[0]}T00:00:00+07:00`).getDay()]} ${biggestDay[0]} sebesar ${formatIDR(biggestDay[1])}`
+    : "belum ada pengeluaran minggu ini";
+
+  const largestMonth = [...txsMonth].sort((a, b) => Number(b.amount ?? 0) - Number(a.amount ?? 0))[0];
+  const largestMonthText = largestMonth
+    ? `${String(largestMonth.title ?? "-")} ${formatIDR(Number(largestMonth.amount ?? 0))} pada ${String(largestMonth.date)} (kategori ${categoryNames.get(String(largestMonth.category_id ?? "")) ?? "-"})`
+    : "belum ada pengeluaran bulan ini";
+
+  // Kategori bulan ini lengkap bila jumlahnya wajar; selebihnya top 20 +
+  // sisa digabung sebagai "kategori lainnya".
+  const monthCatMap = new Map<string, number>();
+  for (const t of txsMonth) {
+    const name = categoryNames.get(String(t.category_id ?? "")) ?? "-";
+    monthCatMap.set(name, (monthCatMap.get(name) ?? 0) + Number(t.amount ?? 0));
+  }
+  const monthCats = [...monthCatMap.entries()].map(([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total);
+  const monthCatsShown = monthCats.slice(0, 20);
+  const monthCatsRest = monthCats.slice(20).reduce((sum, c) => sum + c.total, 0);
 
   const categoryLines = (tops: Array<{ name: string; total: number }>, totalExpense: number) =>
     tops.map((t) => {
@@ -3540,9 +3644,29 @@ async function buildAiFinanceContext(userId: string): Promise<string> {
     .map((t) => `- ${String(t.date)} ${String(t.title)} ${String(t.type)} ${formatIDR(Number(t.amount ?? 0))}`)
     .join("\n");
 
-  return [
-    "Instruksi menjawab: jawab langsung memakai angka di konteks ini. Jangan menyuruh user memakai perintah bot atau membuka laporan untuk data yang sudah ada di konteks. Bila data yang ditanya benar-benar kosong, katakan kosong dengan jelas. Bahasa Indonesia santai, format WhatsApp, singkat, sebut angka pentingnya.",
-    `Tanggal hari ini: ${getTodayJakarta()} (Asia/Jakarta). Minggu ini = Senin ${week.weekStart} sampai hari ini.`,
+  const activeGoals = goals.filter((g) => g.target > 0 && g.percentage < 100)
+    .sort((a, b) => b.percentage - a.percentage).slice(0, 5);
+  const goalLines = activeGoals
+    .map((g) => `- ${g.name}: terkumpul ${formatIDR(g.current)} dari target ${formatIDR(g.target)} (${Math.round(g.percentage)}%)`)
+    .join("\n");
+
+  const isReceivable = (type: string) => /piutang|receivable/.test(type.toLowerCase());
+  const hutang = debts.filter((d) => !isReceivable(d.type));
+  const piutang = debts.filter((d) => isReceivable(d.type));
+  const debtTotal = (rows: typeof debts) => rows.reduce((sum, d) => sum + d.remaining, 0);
+  const debtLines = [...debts].sort((a, b) => b.remaining - a.remaining).slice(0, 5)
+    .map((d) => `- ${d.name} (${isReceivable(d.type) ? "piutang" : "hutang"}): sisa ${formatIDR(d.remaining)}`)
+    .join("\n");
+
+  const context = [
+    "Instruksi menjawab: jawab langsung memakai angka di konteks ini. Untuk pertanyaan item/jajan paling sering, gunakan data frekuensi item di bawah. Jangan menyuruh user memakai perintah bot atau membuka laporan untuk data yang sudah ada di konteks, dan jangan bilang data tidak tersedia untuk hal yang ada di konteks. Bila data yang ditanya benar-benar kosong, katakan kosong dengan jelas. Bahasa Indonesia santai, format WhatsApp, singkat, sebut angka pentingnya.",
+    `Tanggal hari ini: ${today} (Asia/Jakarta). Minggu ini = Senin ${week.weekStart} sampai hari ini.`,
+    items30.length > 0
+      ? `Item pengeluaran paling sering 30 hari terakhir (judul, frekuensi, total, kategori dominan):\n${itemLines(items30)}`
+      : "Item pengeluaran paling sering 30 hari terakhir: kosong, belum ada pengeluaran tercatat 30 hari terakhir.",
+    itemsWeek.length > 0 ? `Item paling sering minggu ini:\n${itemLines(itemsWeek)}` : "",
+    itemsMonth.length > 0 ? `Item paling sering bulan ini:\n${itemLines(itemsMonth)}` : "",
+    `Rata-rata pengeluaran 30 hari terakhir: ${formatIDR(avgDaily30)}/hari (total ${formatIDR(total30)}). Hari paling boros minggu ini: ${biggestDayText}. Transaksi terbesar bulan ini: ${largestMonthText}.`,
     `Saldo total: ${formatSignedIDR(balance.total)} (cash ${formatSignedIDR(balance.cash)}, non-cash ${formatSignedIDR(balance.nonCash)})`,
     accountLines ? `Saldo per akun:\n${accountLines}` : "",
     `Minggu ini: pemasukan ${formatIDR(weekSummary.income)}, pengeluaran ${formatIDR(weekSummary.expense)}, selisih ${formatSignedIDR(weekSummary.net)}, ${weekSummary.transactionCount} transaksi.`,
@@ -3554,14 +3678,22 @@ async function buildAiFinanceContext(userId: string): Promise<string> {
       ? `Budget mingguan minggu ini:\n${budgetLines(weeklyBudgets)}`
       : "Budget mingguan minggu ini: belum ada budget mingguan tercatat.",
     `Bulan ini: pemasukan ${formatIDR(monthSummary.income)}, pengeluaran ${formatIDR(monthSummary.expense)}, selisih ${formatSignedIDR(monthSummary.net)}, ${monthSummary.transactionCount} transaksi.`,
-    monthTops.length > 0
-      ? `Pengeluaran per kategori bulan ini (total ${formatIDR(monthSummary.expense)}):\n${categoryLines(monthTops, monthSummary.expense)}`
+    monthCatsShown.length > 0
+      ? `Pengeluaran per kategori bulan ini (total ${formatIDR(monthSummary.expense)}):\n${categoryLines(monthCatsShown, monthSummary.expense)}${monthCatsRest > 0 ? `\n- kategori lainnya: ${formatIDR(monthCatsRest)}` : ""}`
       : "Pengeluaran per kategori bulan ini: kosong, belum ada pengeluaran tercatat bulan ini.",
     monthlyBudgets.length > 0
       ? `Budget bulanan bulan ini:\n${budgetLines(monthlyBudgets.map((b) => ({ name: b.categoryNames.join("+"), planned: b.planned, used: b.used, remaining: b.remaining })))}`
       : "Budget bulanan bulan ini: belum ada budget bulanan tercatat.",
+    goalLines ? `Goal aktif:\n${goalLines}` : "Goal aktif: belum ada goal aktif tercatat.",
+    debts.length > 0
+      ? `Utang/piutang aktif: total sisa hutang ${formatIDR(debtTotal(hutang))} (${hutang.length} catatan), total piutang ${formatIDR(debtTotal(piutang))} (${piutang.length} catatan).\n${debtLines}`
+      : "Utang/piutang aktif: tidak ada hutang/piutang aktif.",
+    subscriptions && subscriptions.activeNames.length > 0
+      ? `Subscription aktif: ${subscriptions.activeNames.slice(0, 8).join(", ")}. Total charge bulan ini ${formatIDR(subscriptions.monthlyCharge)}.`
+      : "",
     recentLines ? `Transaksi terakhir:\n${recentLines}` : "Transaksi terakhir: belum ada transaksi tercatat.",
   ].filter(Boolean).join("\n");
+  return context.slice(0, 12000);
 }
 
 // Pesan yang tidak ada di daftar perintah: bisa jadi pertanyaan, jadi dijawab
