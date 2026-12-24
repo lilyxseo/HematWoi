@@ -3602,13 +3602,34 @@ async function buildAiFinanceContext(userId: string): Promise<string> {
   const total30 = txs30.reduce((sum, t) => sum + Number(t.amount ?? 0), 0);
   const avgDaily30 = total30 / 30;
 
-  const byDayWeek = new Map<string, number>();
-  for (const t of txsWeek) byDayWeek.set(String(t.date), (byDayWeek.get(String(t.date)) ?? 0) + Number(t.amount ?? 0));
-  const biggestDay = [...byDayWeek.entries()].sort((a, b) => b[1] - a[1])[0];
+  // Hari paling boros per jendela, dengan rincian kategori + item terbesar
+  // hari itu dari transaksi asli, supaya AI tidak menyusun sendiri dari
+  // transaksi terakhir. Tanggal transaksi sudah tanggal Asia/Jakarta;
+  // nama hari dihitung dari tanggal itu langsung (tengah hari UTC agar
+  // tidak bergeser karena zona waktu server).
   const dayNames = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
-  const biggestDayText = biggestDay
-    ? `${dayNames[new Date(`${biggestDay[0]}T00:00:00+07:00`).getDay()]} ${biggestDay[0]} sebesar ${formatIDR(biggestDay[1])}`
-    : "belum ada pengeluaran minggu ini";
+  const biggestDayLine = (label: string, txs: Array<Record<string, JsonValue>>) => {
+    const byDay = new Map<string, number>();
+    for (const t of txs) byDay.set(String(t.date), (byDay.get(String(t.date)) ?? 0) + Number(t.amount ?? 0));
+    const top = [...byDay.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? 1 : -1))[0];
+    if (!top) return `Hari paling boros ${label}: belum ada pengeluaran tercatat ${label}.`;
+    const [date, total] = top;
+    const dayTxs = txs.filter((t) => String(t.date) === date);
+    const catMap = new Map<string, number>();
+    for (const t of dayTxs) {
+      const name = categoryNames.get(String(t.category_id ?? "")) ?? "-";
+      catMap.set(name, (catMap.get(name) ?? 0) + Number(t.amount ?? 0));
+    }
+    const cats = [...catMap.entries()].sort((a, b) => b[1] - a[1]);
+    const catsShown = cats.slice(0, 8).map(([name, amount]) => `${name} ${formatIDR(amount)}`).join(", ");
+    const catsRest = cats.slice(8).reduce((sum, [, amount]) => sum + amount, 0);
+    const largest = [...dayTxs].sort((a, b) => Number(b.amount ?? 0) - Number(a.amount ?? 0))[0];
+    const dayName = dayNames[new Date(`${date}T12:00:00Z`).getUTCDay()];
+    return `Hari paling boros ${label}: ${dayName} ${date} sebesar ${formatIDR(total)}. Rincian kategori hari itu: ${catsShown}${catsRest > 0 ? `, kategori lainnya ${formatIDR(catsRest)}` : ""}. Item terbesar hari itu: ${String(largest?.title ?? "-")} ${formatIDR(Number(largest?.amount ?? 0))}.`;
+  };
+  const biggestDayWeekLine = biggestDayLine("minggu ini", txsWeek);
+  const biggestDayMonthLine = biggestDayLine("bulan ini", txsMonth);
+  const biggestDay30Line = biggestDayLine("30 hari terakhir", txs30);
 
   const largestMonth = [...txsMonth].sort((a, b) => Number(b.amount ?? 0) - Number(a.amount ?? 0))[0];
   const largestMonthText = largestMonth
@@ -3659,14 +3680,17 @@ async function buildAiFinanceContext(userId: string): Promise<string> {
     .join("\n");
 
   const context = [
-    "Instruksi menjawab: jawab langsung memakai angka di konteks ini. Untuk pertanyaan item/jajan paling sering, gunakan data frekuensi item di bawah. Jangan menyuruh user memakai perintah bot atau membuka laporan untuk data yang sudah ada di konteks, dan jangan bilang data tidak tersedia untuk hal yang ada di konteks. Bila data yang ditanya benar-benar kosong, katakan kosong dengan jelas. Bahasa Indonesia santai, format WhatsApp, singkat, sebut angka pentingnya.",
+    "Instruksi menjawab: jawab langsung memakai angka di konteks ini, persis seperti tertulis, jangan mengarang rincian kategori/item yang tidak ada di konteks. Untuk pertanyaan item/jajan paling sering, gunakan data frekuensi item di bawah. Untuk pertanyaan hari paling boros tanpa menyebut jendela waktu, jawab dari jendela terluas yang tersedia (30 hari terakhir) dan sebutkan jendelanya; bila user menyebut minggu ini/bulan ini, pakai jendela itu. Rincian kategori hari paling boros ambil dari baris hari paling boros jendela yang sama, bukan dari transaksi terakhir. Jangan menyuruh user memakai perintah bot atau membuka laporan untuk data yang sudah ada di konteks, dan jangan bilang data tidak tersedia untuk hal yang ada di konteks. Bila data yang ditanya benar-benar kosong, katakan kosong dengan jelas. Bahasa Indonesia santai, format WhatsApp, singkat, sebut angka pentingnya.",
     `Tanggal hari ini: ${today} (Asia/Jakarta). Minggu ini = Senin ${week.weekStart} sampai hari ini.`,
     items30.length > 0
       ? `Item pengeluaran paling sering 30 hari terakhir (judul, frekuensi, total, kategori dominan):\n${itemLines(items30)}`
       : "Item pengeluaran paling sering 30 hari terakhir: kosong, belum ada pengeluaran tercatat 30 hari terakhir.",
     itemsWeek.length > 0 ? `Item paling sering minggu ini:\n${itemLines(itemsWeek)}` : "",
     itemsMonth.length > 0 ? `Item paling sering bulan ini:\n${itemLines(itemsMonth)}` : "",
-    `Rata-rata pengeluaran 30 hari terakhir: ${formatIDR(avgDaily30)}/hari (total ${formatIDR(total30)}). Hari paling boros minggu ini: ${biggestDayText}. Transaksi terbesar bulan ini: ${largestMonthText}.`,
+    `Rata-rata pengeluaran 30 hari terakhir: ${formatIDR(avgDaily30)}/hari (total ${formatIDR(total30)}). Transaksi terbesar bulan ini: ${largestMonthText}.`,
+    biggestDayWeekLine,
+    biggestDayMonthLine,
+    biggestDay30Line,
     `Saldo total: ${formatSignedIDR(balance.total)} (cash ${formatSignedIDR(balance.cash)}, non-cash ${formatSignedIDR(balance.nonCash)})`,
     accountLines ? `Saldo per akun:\n${accountLines}` : "",
     `Minggu ini: pemasukan ${formatIDR(weekSummary.income)}, pengeluaran ${formatIDR(weekSummary.expense)}, selisih ${formatSignedIDR(weekSummary.net)}, ${weekSummary.transactionCount} transaksi.`,

@@ -462,5 +462,38 @@ Deno.test('paling sering jajan question gets item frequency context', async () =
   assert(ctx.length <= 12000, `context too long: ${ctx.length}`);
   assert(active().length === 5, 'AI path must not mutate transactions');
 });
+Deno.test('paling boros hari apa uses widest window with real category breakdown', async () => {
+  setup();
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const daysAgo = (n: number) => { const d = new Date(jakarta); d.setDate(jakarta.getDate() - n); return iso(d); };
+  const bigDay = daysAgo(10); // di luar minggu ini, di dalam 30 hari
+  db.categories.push({ id: 'transport-id', user_id: 'user-1', name: 'Transport', type: 'expense' });
+  db.categories.push({ id: 'jajan-id', user_id: 'user-1', name: 'Jajan', type: 'expense' });
+  db.transactions = [
+    { id: 'b1', user_id: 'user-1', category_id: 'jajan-id', account_id: 'cash-id', type: 'expense', amount: 120000, date: bigDay, title: 'mixue' },
+    { id: 'b2', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 80000, date: bigDay, title: 'warteg' },
+    { id: 'b3', user_id: 'user-1', category_id: 'transport-id', account_id: 'cash-id', type: 'expense', amount: 50000, date: bigDay, title: 'ojek jauh' },
+    { id: 's1', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 20000, date: daysAgo(0), title: 'indomie' },
+    { id: 's2', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 900000, date: daysAgo(45), title: 'pengeluaran lama' },
+  ];
+  const response = await send('paling boros hari apa, berikan list kategori nya');
+  assert(response.status === 200);
+  assert(aiCalls.length === 1, 'AI was not called for biggest day question');
+  const ctx = aiCalls[0].context;
+  const line30 = ctx.split('\n').find((l: string) => l.startsWith('Hari paling boros 30 hari terakhir:')) ?? '';
+  assert(line30.includes(bigDay), line30);
+  assert(line30.includes('250.000'), line30);
+  assert(line30.includes('Jajan') && line30.includes('120.000'), line30);
+  assert(line30.includes('Makan') && line30.includes('80.000'), line30);
+  assert(line30.includes('Transport') && line30.includes('50.000'), line30);
+  assert(line30.includes('mixue'), line30);
+  assert(!line30.includes('900.000'), line30);
+  assert(ctx.includes('Hari paling boros minggu ini:'), ctx);
+  assert(ctx.includes('Hari paling boros bulan ini:'), ctx);
+  assert(ctx.includes('jendela terluas'), ctx);
+  assert(ctx.length <= 12000, `context too long: ${ctx.length}`);
+  assert(active().length === 5, 'AI path must not mutate transactions');
+});
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });
