@@ -4,6 +4,7 @@ import { X, Trash2 } from 'lucide-react';
 import type { GoalEntryRecord, GoalRecord } from '../../lib/api-goals';
 import { useLockBodyScroll } from '../../hooks/useLockBodyScroll';
 import { formatMoney } from '../../lib/format';
+import { jakartaTodayIso } from '../../lib/jakartaDate';
 
 const dateFormatter = new Intl.DateTimeFormat('id-ID', {
   dateStyle: 'medium',
@@ -24,7 +25,7 @@ function formatAmountInput(value: string) {
 }
 
 function todayIsoDate() {
-  return new Date().toISOString().slice(0, 10);
+  return jakartaTodayIso();
 }
 
 interface GoalEntriesDrawerProps {

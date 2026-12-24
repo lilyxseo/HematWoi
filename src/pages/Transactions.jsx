@@ -44,6 +44,7 @@ import {
   undoDeleteTransactions,
 } from "../lib/api-transactions";
 import { formatCurrency } from "../lib/format";
+import { jakartaTodayIso } from "../lib/jakartaDate";
 import { flushQueue, onStatusChange, pending } from "../lib/sync/SyncEngine";
 import { parseCSV } from "../lib/statement";
 import { emitDataInvalidation } from "../lib/dataInvalidation";
@@ -1525,7 +1526,7 @@ function TransactionFormDialog({ open, onClose, initialData, onSuccess, addToast
   const [type, setType] = useState(transactionData?.type || "expense");
   const [amount, setAmount] = useState(() => formatAmountDisplay(transactionData?.amount ?? ""));
   const [date, setDate] = useState(
-    () => toDateInput(transactionData?.date) || new Date().toISOString().slice(0, 10),
+    () => toDateInput(transactionData?.date) || jakartaTodayIso(),
   );
   const [categoryId, setCategoryId] = useState(transactionData?.category_id || "");
   const [title, setTitle] = useState(transactionData?.title || "");

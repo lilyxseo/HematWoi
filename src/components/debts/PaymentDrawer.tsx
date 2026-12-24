@@ -7,6 +7,7 @@ import { useLockBodyScroll } from '../../hooks/useLockBodyScroll';
 import type { AccountRecord } from '../../lib/api';
 import type { CategoryRecord } from '../../lib/api-categories';
 import { formatMoney } from '../../lib/format';
+import { jakartaTodayIso } from '../../lib/jakartaDate';
 
 const dateFormatter = new Intl.DateTimeFormat('id-ID', {
   dateStyle: 'medium',
@@ -27,10 +28,7 @@ function formatAmountInput(value: string): string {
   return parsed.toLocaleString('id-ID');
 }
 
-const todayIso = () => {
-  const now = new Date();
-  return now.toISOString().slice(0, 10);
-};
+const todayIso = () => jakartaTodayIso();
 
 const OVERPAY_TOLERANCE = 0.0001;
 
