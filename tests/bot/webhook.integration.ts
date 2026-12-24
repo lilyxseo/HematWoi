@@ -13,12 +13,17 @@ let deliveryOK = true;
 let replies: string[] = [];
 let aiCalls: Array<{ question: string; context: string }> = [];
 let aiOK = true;
+let aiSpecAnswer: string | null = null;
 Deno.env.set('HEMATWOI_AI_WEBHOOK_URL', 'https://n8n.example.test/webhook/hematwoi-ai');
 Deno.env.set('HEMATWOI_AI_SHARED_SECRET', 'test-only-secret');
 globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
   if (String(url) === 'https://n8n.example.test/webhook/hematwoi-ai') {
     aiCalls.push(JSON.parse(String(init?.body)));
     if (!aiOK) return Promise.resolve(new Response('down', { status: 502 }));
+    const body = JSON.parse(String(init?.body));
+    if (String(body.question).startsWith('[QUERY_SPEC]')) {
+      return Promise.resolve(Response.json({ answer: aiSpecAnswer ?? '{"source":"none"}' }));
+    }
     return Promise.resolve(Response.json({ answer: '🤖 *AI HematWoi*\n\nPengeluaranmu bulan ini masih aman.' }));
   }
   if (String(url) !== 'https://api.fonnte.com/send') throw new Error('Unexpected network destination');
@@ -26,7 +31,7 @@ globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
   return Promise.resolve(Response.json({ status: deliveryOK }));
 }) as typeof fetch;
 let sequence = 0;
-function setup() { reset(); deliveryOK = true; replies = []; aiCalls = []; aiOK = true; }
+function setup() { reset(); deliveryOK = true; replies = []; aiCalls = []; aiOK = true; aiSpecAnswer = null; }
 async function send(message: string, id: string | undefined = `test-${sequence++}`, extra = {}) {
   return await handler(new Request('http://localhost/webhook', { method: 'POST', body: JSON.stringify({ sender: '628123456789', message, id, ...extra }) }));
 }
@@ -335,9 +340,9 @@ Deno.test('unknown question is answered by the AI with finance context', async (
   const before = active().length;
   const response = await send('menurutmu bulan ini aku boros di mana?');
   assert(response.status === 200);
-  assert(aiCalls.length === 1, 'AI was not called for unknown question');
-  assert(aiCalls[0].question.includes('boros'));
-  assert(aiCalls[0].context.includes('Saldo total'));
+  assert(aiCalls.length >= 1, 'AI was not called for unknown question');
+  assert(aiCalls.at(-1)!.question.includes('boros'));
+  assert(aiCalls.at(-1)!.context.includes('Saldo total'));
   assert(!latestReply().includes('AI HematWoi'), latestReply());
   assert(latestReply().includes('masih aman'));
   assert(active().length === before, 'AI path must not mutate transactions');
@@ -354,7 +359,7 @@ Deno.test('unknown question falls back honestly when AI is unreachable', async (
   setup(); aiOK = false;
   const response = await send('gimana caranya biar lebih hemat?');
   assert(response.status === 200);
-  assert(aiCalls.length === 1);
+  assert(aiCalls.length >= 1);
   assert(latestReply().includes('AI sedang tidak bisa menjawab'), latestReply());
   assert(latestReply().includes('menu'));
 });
@@ -378,8 +383,8 @@ Deno.test('unknown weekly question gets weekly per-category context and direct-a
   db.budgets = [{ id: 'mb1', user_id: 'user-1', category_id: 'food-id', planned_amount: 800000, period_month: today.slice(0, 7) + '-01' }];
   const response = await send('minggu ini aku paling boros di mana?');
   assert(response.status === 200);
-  assert(aiCalls.length === 1, 'AI was not called for weekly question');
-  const ctx = aiCalls[0].context;
+  assert(aiCalls.length >= 1, 'AI was not called for weekly question');
+  const ctx = aiCalls.at(-1)!.context;
   assert(ctx.includes('Pengeluaran per kategori minggu ini'), ctx);
   assert(ctx.includes('Makan') && ctx.includes('150.000'), ctx);
   assert(ctx.includes('Transport') && ctx.includes('50.000'), ctx);
@@ -394,16 +399,16 @@ Deno.test('unknown question with no data gets explicit empty context', async () 
   setup();
   const response = await send('minggu ini boros di mana?');
   assert(response.status === 200);
-  assert(aiCalls.length === 1);
-  assert(aiCalls[0].context.includes('kosong, belum ada pengeluaran tercatat minggu ini'), aiCalls[0].context);
+  assert(aiCalls.length >= 1);
+  assert(aiCalls.at(-1)!.context.includes('kosong, belum ada pengeluaran tercatat minggu ini'), aiCalls.at(-1)!.context);
 });
 Deno.test('kategori analysis question goes to AI, not category lookup', async () => {
   setup(); await send('makan 25rb cash');
   assert(active().length === 1);
   const response = await send('kategori paling boros Minggu ini');
   assert(response.status === 200);
-  assert(aiCalls.length === 1, 'analysis question must call AI');
-  assert(aiCalls[0].question.includes('paling boros'));
+  assert(aiCalls.length >= 1, 'analysis question must call AI');
+  assert(aiCalls.at(-1)!.question.includes('paling boros'));
   assert(!latestReply().includes('AI HematWoi'), latestReply());
   assert(!latestReply().includes('Kategori Tidak Ditemukan'), latestReply());
   assert(active().length === 1, 'AI path must not mutate transactions');
@@ -447,8 +452,8 @@ Deno.test('paling sering jajan question gets item frequency context', async () =
   db.debts = [{ id: 'd1', user_id: 'user-1', name: 'Budi', type: 'hutang', remaining_amount: 300000, status: 'active' }];
   const response = await send('paling sering jajan apaa');
   assert(response.status === 200);
-  assert(aiCalls.length === 1, 'AI was not called for jajan frequency question');
-  const ctx = aiCalls[0].context;
+  assert(aiCalls.length >= 1, 'AI was not called for jajan frequency question');
+  const ctx = aiCalls.at(-1)!.context;
   assert(ctx.includes('Item pengeluaran paling sering 30 hari terakhir'), ctx);
   assert(/kopi: 3x, total Rp\s?50\.000, kategori Makan/i.test(ctx), ctx);
   assert(ctx.includes('ojek: 1x'), ctx);
@@ -459,7 +464,7 @@ Deno.test('paling sering jajan question gets item frequency context', async () =
   assert(ctx.includes('Goal aktif') && ctx.includes('Dana darurat') && ctx.includes('25%'), ctx);
   assert(ctx.includes('total sisa hutang') && ctx.includes('300.000'), ctx);
   assert(ctx.includes('frekuensi item'), ctx);
-  assert(ctx.length <= 12000, `context too long: ${ctx.length}`);
+  assert(ctx.length <= 16000, `context too long: ${ctx.length}`);
   assert(active().length === 5, 'AI path must not mutate transactions');
 });
 Deno.test('paling boros hari apa uses widest window with real category breakdown', async () => {
@@ -479,8 +484,8 @@ Deno.test('paling boros hari apa uses widest window with real category breakdown
   ];
   const response = await send('paling boros hari apa, berikan list kategori nya');
   assert(response.status === 200);
-  assert(aiCalls.length === 1, 'AI was not called for biggest day question');
-  const ctx = aiCalls[0].context;
+  assert(aiCalls.length >= 1, 'AI was not called for biggest day question');
+  const ctx = aiCalls.at(-1)!.context;
   const line30 = ctx.split('\n').find((l: string) => l.startsWith('Hari paling boros 30 hari terakhir:')) ?? '';
   assert(line30.includes(bigDay), line30);
   assert(line30.includes('250.000'), line30);
@@ -492,8 +497,89 @@ Deno.test('paling boros hari apa uses widest window with real category breakdown
   assert(ctx.includes('Hari paling boros minggu ini:'), ctx);
   assert(ctx.includes('Hari paling boros bulan ini:'), ctx);
   assert(ctx.includes('jendela terluas'), ctx);
-  assert(ctx.length <= 12000, `context too long: ${ctx.length}`);
+  assert(ctx.length <= 16000, `context too long: ${ctx.length}`);
   assert(active().length === 5, 'AI path must not mutate transactions');
+});
+Deno.test('dynamic query: per-category aggregate and query result answer jajan question', async () => {
+  setup();
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const daysAgo = (n: number) => { const d = new Date(jakarta); d.setDate(jakarta.getDate() - n); return iso(d); };
+  const jajanBigDay = daysAgo(12);
+  db.categories.push({ id: 'jajan-id', user_id: 'user-1', name: 'Jajan', type: 'expense' });
+  db.categories.push({ id: 'transport-id', user_id: 'user-1', name: 'Transport', type: 'expense' });
+  db.transactions = [
+    { id: 'q1', user_id: 'user-1', category_id: 'transport-id', account_id: 'cash-id', type: 'expense', amount: 300000, date: daysAgo(5), title: 'ojek jauh' },
+    { id: 'q2', user_id: 'user-1', category_id: 'jajan-id', account_id: 'cash-id', type: 'expense', amount: 60000, date: jajanBigDay, title: 'mixue' },
+    { id: 'q3', user_id: 'user-1', category_id: 'jajan-id', account_id: 'cash-id', type: 'expense', amount: 30000, date: jajanBigDay, title: 'aicha' },
+    { id: 'q4', user_id: 'user-1', category_id: 'jajan-id', account_id: 'cash-id', type: 'expense', amount: 10000, date: daysAgo(2), title: 'gorengan' },
+  ];
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', category: 'Jajan', type: 'expense', groupBy: 'day', metric: 'sum', order: 'desc', limit: 5 });
+  const response = await send('paling banyak jajan kapan');
+  assert(response.status === 200);
+  assert(aiCalls.length === 2, `expected two-stage AI, got ${aiCalls.length}`);
+  assert(aiCalls[0].question.startsWith('[QUERY_SPEC]'));
+  const ctx = aiCalls.at(-1)!.context;
+  assert(ctx.includes('Hasil query database'), ctx);
+  assert(ctx.includes(jajanBigDay) && ctx.includes('90.000'), ctx);
+  const jajanLine = ctx.split('\n').find((l: string) => l.startsWith('- Jajan: total 30 hari')) ?? '';
+  assert(jajanLine.includes('100.000') && jajanLine.includes('3x'), jajanLine);
+  assert(jajanLine.includes(jajanBigDay) && jajanLine.includes('90.000'), jajanLine);
+  assert(jajanLine.includes('mixue') && jajanLine.includes('60.000'), jajanLine);
+  assert(ctx.includes('5 hari pengeluaran terbesar 30 hari terakhir'), ctx);
+  assert(ctx.includes('Tren pengeluaran per minggu 4 minggu terakhir'), ctx);
+  assert(ctx.length <= 16000, `context too long: ${ctx.length}`);
+  assert(!latestReply().includes('AI HematWoi'), latestReply());
+  assert(active().length === 4, 'dynamic query must not mutate transactions');
+});
+Deno.test('dynamic query: free-form questions never preset before', async () => {
+  setup();
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const lastMonthStart = iso(new Date(jakarta.getFullYear(), jakarta.getMonth() - 1, 1));
+  const lastMonthEnd = iso(new Date(jakarta.getFullYear(), jakarta.getMonth(), 0));
+  const lastMonthMid = iso(new Date(jakarta.getFullYear(), jakarta.getMonth() - 1, 15));
+  db.categories.push({ id: 'transport-id', user_id: 'user-1', name: 'Transport', type: 'expense' });
+  db.transactions = [
+    { id: 'f1', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 20000, date: lastMonthMid, title: 'kopi' },
+    { id: 'f2', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 25000, date: lastMonthMid, title: 'es kopi' },
+    { id: 'f3', user_id: 'user-1', category_id: 'transport-id', account_id: 'cash-id', type: 'expense', amount: 75000, date: lastMonthMid, title: 'ojek' },
+  ];
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', titleContains: 'kopi', type: 'expense', dateFrom: lastMonthStart, dateTo: lastMonthEnd, groupBy: 'none', metric: 'sum', limit: 5 });
+  await send('kopi bulan lalu habis berapa');
+  let ctx = aiCalls.at(-1)!.context;
+  assert(ctx.includes('Hasil query database') && ctx.includes('45.000'), ctx);
+
+  aiCalls = [];
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', category: 'Transport', type: 'expense', groupBy: 'none', metric: 'max', limit: 3 });
+  await send('pengeluaran transport paling gede kapan');
+  ctx = aiCalls.at(-1)!.context;
+  assert(ctx.includes('Hasil query database') && ctx.includes('75.000') && ctx.includes('ojek'), ctx);
+
+  aiCalls = [];
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', type: 'expense', weekday: 1, groupBy: 'weekday', metric: 'sum', limit: 5 });
+  await send('pengeluaran hari Senin selama sebulan total berapa');
+  ctx = aiCalls.at(-1)!.context;
+  assert(ctx.includes('Hasil query database'), ctx);
+  assert(active().length === 3, 'dynamic query must not mutate transactions');
+});
+Deno.test('dynamic query: dangerous spec outside allowlist is rejected', async () => {
+  setup(); await send('makan 25rb cash');
+  aiCalls = [];
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', sql: 'DROP TABLE transactions', user_id: 'other-user' });
+  const response = await send('menurutmu pengeluaran bulan ini sudah berapa totalnya?');
+  assert(response.status === 200);
+  const ctx = aiCalls.at(-1)!.context;
+  assert(!ctx.includes('Hasil query database'), ctx);
+  assert(ctx.includes('Saldo total'), ctx);
+  assert(active().length === 1, 'rejected spec must not mutate transactions');
+});
+Deno.test('greeting stays one-stage without query spec', async () => {
+  setup();
+  const response = await send('halo');
+  assert(response.status === 200);
+  assert(aiCalls.length === 1, `halo must be one-stage, got ${aiCalls.length}`);
+  assert(!aiCalls[0].question.startsWith('[QUERY_SPEC]'));
 });
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });

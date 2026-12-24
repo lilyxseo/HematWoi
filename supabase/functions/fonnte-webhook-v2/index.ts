@@ -1,6 +1,6 @@
 import { detailedReceipt, parseHistoryDeleteCommand, parseAdjustCommand, quickEditAlias, selectPendingChoice, splitRecordingLines, correctCommandTypo, matchUniqueName } from "./recording.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
-import { askHematWoiAi, looksLikeAnalysisQuestion, looksLikeIncompleteCommand } from "./ai.ts";
+import { askHematWoiAi, buildAiQuerySpecPrompt, looksLikeAnalysisQuestion, looksLikeIncompleteCommand, needsDataQuery, parseAiQuerySpec, type AiQuerySpec } from "./ai.ts";
 
 type JsonValue = string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[];
 
@@ -3631,6 +3631,55 @@ async function buildAiFinanceContext(userId: string): Promise<string> {
   const biggestDayMonthLine = biggestDayLine("bulan ini", txsMonth);
   const biggestDay30Line = biggestDayLine("30 hari terakhir", txs30);
 
+  // Agregat PER KATEGORI 30 hari terakhir dari transaksi asli, supaya
+  // pertanyaan seperti "paling banyak jajan kapan" / "makan paling banyak
+  // kapan" dijawab dari data kategori itu sendiri, bukan disimpulkan dari
+  // hari paling boros umum atau transaksi terakhir.
+  const dayNameOf = (date: string) => dayNames[new Date(`${date}T12:00:00Z`).getUTCDay()];
+  type AiCategoryStat = {
+    name: string; total: number; count: number; monthTotal: number;
+    byDay: Map<string, number>;
+    largest: { title: string; amount: number; date: string } | null;
+  };
+  const catStats = new Map<string, AiCategoryStat>();
+  for (const t of txs30) {
+    const name = categoryNames.get(String(t.category_id ?? "")) ?? "-";
+    const amount = Number(t.amount ?? 0);
+    const date = String(t.date);
+    const stat = catStats.get(name) ?? { name, total: 0, count: 0, monthTotal: 0, byDay: new Map(), largest: null };
+    stat.total += amount;
+    stat.count += 1;
+    if (date >= month.start) stat.monthTotal += amount;
+    stat.byDay.set(date, (stat.byDay.get(date) ?? 0) + amount);
+    if (!stat.largest || amount > stat.largest.amount) {
+      stat.largest = { title: String(t.title ?? "-"), amount, date };
+    }
+    catStats.set(name, stat);
+  }
+  const catStatsSorted = [...catStats.values()].sort((a, b) => b.total - a.total);
+  const catStatsShown = catStatsSorted.slice(0, 25);
+  const catStatsRest = catStatsSorted.slice(25);
+  const categoryStatLines = catStatsShown.map((s) => {
+    const topDay = [...s.byDay.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? 1 : -1))[0];
+    const avg = s.count > 0 ? s.total / s.count : 0;
+    return `- ${s.name}: total 30 hari ${formatIDR(s.total)}, ${s.count}x transaksi, rata-rata ${formatIDR(avg)}/transaksi, bulan ini ${formatIDR(s.monthTotal)}, hari terbesar ${topDay ? `${dayNameOf(topDay[0])} ${topDay[0]} ${formatIDR(topDay[1])}` : "-"}, transaksi terbesar ${s.largest ? `${s.largest.title} ${formatIDR(s.largest.amount)} (${s.largest.date})` : "-"}`;
+  }).join("\n");
+
+  // Top 5 hari pengeluaran terbesar 30 hari + tren total per minggu
+  // (Senin–Minggu) 4 minggu terakhir termasuk minggu berjalan.
+  const dayTotals30 = new Map<string, number>();
+  for (const t of txs30) dayTotals30.set(String(t.date), (dayTotals30.get(String(t.date)) ?? 0) + Number(t.amount ?? 0));
+  const topDays30 = [...dayTotals30.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? 1 : -1)).slice(0, 5);
+  const topDays30Text = topDays30.map(([date, total]) => `${dayNameOf(date)} ${date} ${formatIDR(total)}`).join("; ");
+  const weeklyTrend = [3, 2, 1, 0].map((back) => {
+    const from = shiftDateString(week.weekStart, -7 * back);
+    const to = shiftDateString(from, 7);
+    const total = allExpense
+      .filter((t) => String(t.date) >= from && String(t.date) < to)
+      .reduce((sum, t) => sum + Number(t.amount ?? 0), 0);
+    return `${back === 0 ? "minggu ini" : `${back} minggu lalu`} (mulai ${from}) ${formatIDR(total)}`;
+  }).join("; ");
+
   const largestMonth = [...txsMonth].sort((a, b) => Number(b.amount ?? 0) - Number(a.amount ?? 0))[0];
   const largestMonthText = largestMonth
     ? `${String(largestMonth.title ?? "-")} ${formatIDR(Number(largestMonth.amount ?? 0))} pada ${String(largestMonth.date)} (kategori ${categoryNames.get(String(largestMonth.category_id ?? "")) ?? "-"})`
@@ -3680,7 +3729,7 @@ async function buildAiFinanceContext(userId: string): Promise<string> {
     .join("\n");
 
   const context = [
-    "Instruksi menjawab: jawab langsung memakai angka di konteks ini, persis seperti tertulis, jangan mengarang rincian kategori/item yang tidak ada di konteks. Untuk pertanyaan item/jajan paling sering, gunakan data frekuensi item di bawah. Untuk pertanyaan hari paling boros tanpa menyebut jendela waktu, jawab dari jendela terluas yang tersedia (30 hari terakhir) dan sebutkan jendelanya; bila user menyebut minggu ini/bulan ini, pakai jendela itu. Rincian kategori hari paling boros ambil dari baris hari paling boros jendela yang sama, bukan dari transaksi terakhir. Jangan menyuruh user memakai perintah bot atau membuka laporan untuk data yang sudah ada di konteks, dan jangan bilang data tidak tersedia untuk hal yang ada di konteks. Bila data yang ditanya benar-benar kosong, katakan kosong dengan jelas. Bahasa Indonesia santai, format WhatsApp, singkat, sebut angka pentingnya. Langsung isi jawaban, jangan tulis header atau branding apa pun di awal.",
+    "Instruksi menjawab: jawab langsung memakai angka di konteks ini, persis seperti tertulis, jangan mengarang rincian kategori/item yang tidak ada di konteks. Untuk pertanyaan item/jajan paling sering, gunakan data frekuensi item di bawah. Untuk pertanyaan hari paling boros tanpa menyebut jendela waktu, jawab dari jendela terluas yang tersedia (30 hari terakhir) dan sebutkan jendelanya; bila user menyebut minggu ini/bulan ini, pakai jendela itu. Rincian kategori hari paling boros ambil dari baris hari paling boros jendela yang sama, bukan dari transaksi terakhir. Untuk pertanyaan per kategori (mis. paling banyak jajan kapan, makan paling banyak kapan, kategori X habis berapa), jawab dari baris agregat per kategori 30 hari terakhir kategori itu dan sebutkan jendela 30 hari; jangan menyimpulkan dari hari paling boros umum atau transaksi terakhir. Jangan menyuruh user memakai perintah bot atau membuka laporan untuk data yang sudah ada di konteks, dan jangan bilang data tidak tersedia untuk hal yang ada di konteks. Bila data yang ditanya benar-benar kosong, katakan kosong dengan jelas. Bahasa Indonesia santai, format WhatsApp, singkat, sebut angka pentingnya. Langsung isi jawaban, jangan tulis header atau branding apa pun di awal.",
     `Tanggal hari ini: ${today} (Asia/Jakarta). Minggu ini = Senin ${week.weekStart} sampai hari ini.`,
     items30.length > 0
       ? `Item pengeluaran paling sering 30 hari terakhir (judul, frekuensi, total, kategori dominan):\n${itemLines(items30)}`
@@ -3691,6 +3740,11 @@ async function buildAiFinanceContext(userId: string): Promise<string> {
     biggestDayWeekLine,
     biggestDayMonthLine,
     biggestDay30Line,
+    catStatsShown.length > 0
+      ? `Agregat per kategori pengeluaran 30 hari terakhir (total, frekuensi, rata-rata, total bulan ini, hari terbesar kategori itu, transaksi terbesar kategori itu):\n${categoryStatLines}${catStatsRest.length > 0 ? `\n- ${catStatsRest.length} kategori lain total ${formatIDR(catStatsRest.reduce((sum, s) => sum + s.total, 0))}` : ""}`
+      : "Agregat per kategori pengeluaran 30 hari terakhir: kosong, belum ada pengeluaran tercatat 30 hari terakhir.",
+    topDays30Text ? `5 hari pengeluaran terbesar 30 hari terakhir: ${topDays30Text}.` : "",
+    `Tren pengeluaran per minggu 4 minggu terakhir: ${weeklyTrend}.`,
     `Saldo total: ${formatSignedIDR(balance.total)} (cash ${formatSignedIDR(balance.cash)}, non-cash ${formatSignedIDR(balance.nonCash)})`,
     accountLines ? `Saldo per akun:\n${accountLines}` : "",
     `Minggu ini: pemasukan ${formatIDR(weekSummary.income)}, pengeluaran ${formatIDR(weekSummary.expense)}, selisih ${formatSignedIDR(weekSummary.net)}, ${weekSummary.transactionCount} transaksi.`,
@@ -3717,7 +3771,144 @@ async function buildAiFinanceContext(userId: string): Promise<string> {
       : "",
     recentLines ? `Transaksi terakhir:\n${recentLines}` : "Transaksi terakhir: belum ada transaksi tercatat.",
   ].filter(Boolean).join("\n");
-  return context.slice(0, 12000);
+  return context.slice(0, 16000);
+}
+
+// Eksekusi query spec AI yang sudah tervalidasi allowlist. Read-only,
+// selalu dibatasi user_id pemilik chat; AI tidak menulis SQL bebas.
+async function executeAiQuerySpec(
+  userId: string,
+  spec: AiQuerySpec,
+  categories: Array<{ id: string; name: string }>,
+  accounts: Array<{ id: string; name: string; type: string }>,
+): Promise<string> {
+  const dayNames = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+  const specText = JSON.stringify(spec);
+
+  if (spec.source !== "transactions") {
+    let rows: string[] = [];
+    if (spec.source === "goals") {
+      const goals = await getGoalProgress(userId, "goal").catch(() => []);
+      rows = goals.map((g) => `- ${g.name}: terkumpul ${formatIDR(g.current)} dari target ${formatIDR(g.target)} (${Math.round(g.percentage)}%)`);
+    } else if (spec.source === "debts") {
+      const debts = await getDebtStatusSummary(userId).catch(() => []);
+      rows = debts.map((d) => `- ${d.name} (${d.type}): sisa ${formatIDR(d.remaining)}`);
+    } else if (spec.source === "subscriptions") {
+      const subs = await getSubscriptionSummary(userId).catch(() => null);
+      rows = subs && subs.activeNames.length > 0
+        ? [`- Subscription aktif: ${subs.activeNames.join(", ")}. Total charge bulan ini ${formatIDR(subs.monthlyCharge)}.`]
+        : [];
+    } else if (spec.source === "budgets") {
+      const monthly = await getMonthlyBudgetsByPeriod(userId, getBudgetPeriodRange("monthly", "current")).catch(() => []);
+      const week = getWeekRangeJakarta();
+      const weekly = await getWeeklyBudgetsForContext(userId, week.weekStart, week.end).catch(() => []);
+      rows = [
+        ...monthly.map((b) => `- Budget bulanan ${b.categoryNames.join("+")}: terpakai ${formatIDR(b.used)} dari ${formatIDR(b.planned)}, sisa ${formatSignedIDR(b.remaining)}`),
+        ...weekly.map((b) => `- Budget mingguan ${b.name}: terpakai ${formatIDR(b.used)} dari ${formatIDR(b.planned)}, sisa ${formatSignedIDR(b.remaining)}`),
+      ];
+    } else if (spec.source === "accounts") {
+      const balance = await getRealtimeBalanceSummary(userId);
+      rows = [
+        `- Saldo total: ${formatSignedIDR(balance.total)} (cash ${formatSignedIDR(balance.cash)}, non-cash ${formatSignedIDR(balance.nonCash)})`,
+        ...balance.accounts.map((a) => `- ${a.name}: ${formatSignedIDR(a.balance)}`),
+      ];
+    }
+    if (spec.titleContains) {
+      const needle = spec.titleContains.toLowerCase();
+      rows = rows.filter((r) => r.toLowerCase().includes(needle));
+    }
+    rows = rows.slice(0, spec.limit);
+    return [
+      `Hasil query database (spec: ${specText}):`,
+      rows.length > 0 ? rows.join("\n") : "Kosong, tidak ada data yang cocok dengan query.",
+    ].join("\n");
+  }
+
+  const today = getTodayJakarta();
+  const dateFrom = spec.dateFrom ?? shiftDateString(today, -29);
+  const dateTo = spec.dateTo ?? today;
+  let query = supabase.from("transactions")
+    .select("date,title,amount,type,category_id,account_id")
+    .eq("user_id", userId).is("deleted_at", null)
+    .gte("date", dateFrom).lte("date", dateTo);
+  if (spec.type) query = query.eq("type", spec.type);
+  if (spec.category) {
+    const cat = categories.find((c) => c.name.toLowerCase() === spec.category!.toLowerCase());
+    if (!cat) return `Hasil query database (spec: ${specText}):\nKosong, kategori "${spec.category}" tidak ditemukan di data user.`;
+    query = query.eq("category_id", cat.id);
+  }
+  if (spec.account) {
+    const acc = accounts.find((a) => a.name.toLowerCase() === spec.account!.toLowerCase());
+    if (!acc) return `Hasil query database (spec: ${specText}):\nKosong, akun "${spec.account}" tidak ditemukan di data user.`;
+    query = query.eq("account_id", acc.id);
+  }
+  if (spec.titleContains) query = query.ilike("title", `%${spec.titleContains}%`);
+  const { data, error } = await query.order("date", { ascending: false }).limit(5000);
+  if (error) throw error;
+
+  const categoryNames = new Map(categories.map((c) => [String(c.id), c.name]));
+  const accountNames = new Map(accounts.map((a) => [String(a.id), a.name]));
+  let txs = ((data ?? []) as Array<Record<string, JsonValue>>);
+  if (spec.weekday !== undefined) {
+    txs = txs.filter((t) => new Date(`${String(t.date)}T12:00:00Z`).getUTCDay() === spec.weekday);
+  }
+  if (txs.length === 0) {
+    return `Hasil query database (spec: ${specText}):\nKosong, tidak ada transaksi yang cocok pada ${dateFrom} s.d. ${dateTo}.`;
+  }
+
+  const amounts = txs.map((t) => Number(t.amount ?? 0));
+  const sum = amounts.reduce((a, b) => a + b, 0);
+  const metricValue = (vals: number[]) => {
+    if (vals.length === 0) return 0;
+    const s = vals.reduce((a, b) => a + b, 0);
+    switch (spec.metric) {
+      case "count": return vals.length;
+      case "avg": return s / vals.length;
+      case "max": return Math.max(...vals);
+      case "min": return Math.min(...vals);
+      default: return s;
+    }
+  };
+  const metricText = (vals: number[]) =>
+    spec.metric === "count" ? `${metricValue(vals)}x transaksi` : formatIDR(metricValue(vals));
+
+  const lines = [
+    `Hasil query database (spec: ${specText}):`,
+    `Periode ${dateFrom} s.d. ${dateTo}, ${txs.length} transaksi cocok, total ${formatIDR(sum)}, rata-rata ${formatIDR(sum / txs.length)}/transaksi.`,
+  ];
+
+  if (spec.groupBy !== "none") {
+    const groups = new Map<string, number[]>();
+    for (const t of txs) {
+      const date = String(t.date);
+      const key = spec.groupBy === "day" ? `${dayNames[new Date(`${date}T12:00:00Z`).getUTCDay()]} ${date}`
+        : spec.groupBy === "category" ? (categoryNames.get(String(t.category_id ?? "")) ?? "-")
+        : spec.groupBy === "title" ? String(t.title ?? "-")
+        : spec.groupBy === "account" ? (accountNames.get(String(t.account_id ?? "")) ?? "-")
+        : spec.groupBy === "month" ? date.slice(0, 7)
+        : dayNames[new Date(`${date}T12:00:00Z`).getUTCDay()];
+      const arr = groups.get(key) ?? [];
+      arr.push(Number(t.amount ?? 0));
+      groups.set(key, arr);
+    }
+    const sorted = [...groups.entries()]
+      .sort((a, b) => (metricValue(b[1]) - metricValue(a[1])) * (spec.order === "asc" ? -1 : 1))
+      .slice(0, spec.limit);
+    lines.push(`Hasil per ${spec.groupBy} (metrik ${spec.metric}, urutan ${spec.order}):`);
+    for (const [key, vals] of sorted) {
+      lines.push(`- ${key}: ${metricText(vals)} (${vals.length}x, total ${formatIDR(vals.reduce((a, b) => a + b, 0))})`);
+    }
+  } else {
+    lines.push(`Nilai metrik ${spec.metric}: ${metricText(amounts)}.`);
+    const top = [...txs]
+      .sort((a, b) => (Number(b.amount ?? 0) - Number(a.amount ?? 0)) * (spec.order === "asc" ? -1 : 1))
+      .slice(0, Math.min(spec.limit, 10));
+    lines.push("Transaksi terkait:");
+    for (const t of top) {
+      lines.push(`- ${String(t.date)} ${String(t.title ?? "-")} ${formatIDR(Number(t.amount ?? 0))} (kategori ${categoryNames.get(String(t.category_id ?? "")) ?? "-"}, akun ${accountNames.get(String(t.account_id ?? "")) ?? "-"})`);
+    }
+  }
+  return lines.join("\n").slice(0, 6000);
 }
 
 // Pesan yang tidak ada di daftar perintah: bisa jadi pertanyaan, jadi dijawab
@@ -3752,11 +3943,42 @@ async function handleUnknownMessage(
     context = `Tanggal hari ini: ${getTodayJakarta()} (Asia/Jakarta). Data keuangan sedang tidak terbaca.`;
   }
 
+  // Dua tahap untuk pertanyaan data: AI mengeluarkan query spec JSON,
+  // backend memvalidasi allowlist + mengeksekusi read-only, lalu AI
+  // menjawab dari hasil query + konteks ringkas. Sapaan/umum satu tahap.
+  // Spec tidak valid/di luar allowlist jatuh ke jawaban konteks biasa.
+  let querySource: string | null = null;
+  if (needsDataQuery(message)) {
+    try {
+      const prompt = buildAiQuerySpecPrompt(
+        message,
+        getTodayJakarta(),
+        categories.map((c) => c.name),
+        accounts.map((a) => a.name),
+      );
+      const stage1 = await askHematWoiAi(prompt.question, prompt.context);
+      const spec = stage1.ok ? parseAiQuerySpec(stage1.answer) : null;
+      if (spec && spec.source !== "none") {
+        const result = await executeAiQuerySpec(userId, spec, categories, accounts);
+        querySource = spec.source;
+        context = [
+          "Instruksi menjawab: jawab pertanyaan user memakai Hasil query database di bawah ini sebagai sumber utama, angka persis seperti tertulis, sebutkan periode/jendelanya. Bila hasil query kosong, katakan kosong berdasarkan hasil query. Jangan mengarang data di luar hasil query dan konteks ringkas. Bahasa Indonesia santai, format WhatsApp, singkat. Langsung isi jawaban, jangan tulis header atau branding apa pun di awal.",
+          result,
+          "",
+          "Konteks ringkas tambahan:",
+          context,
+        ].join("\n").slice(0, 16000);
+      }
+    } catch (_error) {
+      querySource = null; // jatuh ke jawaban konteks biasa
+    }
+  }
+
   const ai = await askHematWoiAi(message, context);
   if (ai.ok) {
     return {
       reply: ai.answer,
-      parsedLog: { command: "ai_unknown_question", answered: true },
+      parsedLog: { command: "ai_unknown_question", answered: true, querySource },
     };
   }
   console.log("[AI UNKNOWN FALLBACK]", { reason: ai.reason });
@@ -9767,10 +9989,24 @@ Deno.serve(async (req: Request) => {
       reply = navResult.reply;
       parsedLog = navResult.parsedLog;
     } else if (detectSmartSearchIntent(normalized)) {
-      const smartSearch = await handleSmartSearch(userId, normalized);
-      if (smartSearch) {
-        reply = smartSearch.reply;
-        parsedLog = smartSearch.parsedLog;
+      // Pertanyaan data dijawab AI query dinamis (spec tervalidasi ->
+      // query read-only -> jawaban), bukan preset Smart Search per jenis
+      // pertanyaan. Smart Search lama hanya fallback bila AI tidak bisa.
+      const { data: aiAccountRows, error: aiAccountError } = await getAccountsBaseQuery(userId, "id,name,type");
+      if (aiAccountError) throw aiAccountError;
+      const unknown = await handleUnknownMessage(userId, message, (aiAccountRows ?? []) as Array<{ id: string; name: string; type: string }>);
+      if (unknown.parsedLog.answered === true) {
+        reply = unknown.reply;
+        parsedLog = unknown.parsedLog;
+      } else {
+        const smartSearch = await handleSmartSearch(userId, normalized);
+        if (smartSearch) {
+          reply = smartSearch.reply;
+          parsedLog = smartSearch.parsedLog;
+        } else {
+          reply = unknown.reply;
+          parsedLog = unknown.parsedLog;
+        }
       }
     } else if (normalized.startsWith("edit akun")) {
       const editResult = await handleEditLastTransactionAccount(userId, normalized);
@@ -9791,9 +10027,11 @@ Deno.serve(async (req: Request) => {
       parsedLog = debtRes.parsedLog;
     } else if (normalized.startsWith("ai ")) {
       const question = message.trim().replace(/^ai\s+/i, "").trim();
-      const ai = await handleAiQuestion(userId, question);
-      parsedLog = { command: "ai_question", intent: ai.intent, question, keyword: ai.keyword ?? null, period: ai.period ?? null };
-      reply = ai.reply;
+      const { data: aiAccountRows, error: aiAccountError } = await getAccountsBaseQuery(userId, "id,name,type");
+      if (aiAccountError) throw aiAccountError;
+      const unknown = await handleUnknownMessage(userId, question, (aiAccountRows ?? []) as Array<{ id: string; name: string; type: string }>);
+      reply = unknown.reply;
+      parsedLog = unknown.parsedLog;
     } else if (normalized === "minggu ini") {
       const weekRange = getWeekRangeJakarta();
       const summary = await getTransactionSummaryByRange(userId, weekRange.start, weekRange.end);
