@@ -397,5 +397,38 @@ Deno.test('unknown question with no data gets explicit empty context', async () 
   assert(aiCalls.length === 1);
   assert(aiCalls[0].context.includes('kosong, belum ada pengeluaran tercatat minggu ini'), aiCalls[0].context);
 });
+Deno.test('kategori analysis question goes to AI, not category lookup', async () => {
+  setup(); await send('makan 25rb cash');
+  assert(active().length === 1);
+  const response = await send('kategori paling boros Minggu ini');
+  assert(response.status === 200);
+  assert(aiCalls.length === 1, 'analysis question must call AI');
+  assert(aiCalls[0].question.includes('paling boros'));
+  assert(latestReply().includes('AI HematWoi'), latestReply());
+  assert(!latestReply().includes('Kategori Tidak Ditemukan'), latestReply());
+  assert(active().length === 1, 'AI path must not mutate transactions');
+  assert(active()[0].category_id === 'food-id');
+});
+Deno.test('kategori known name stays on the ordinary path without AI', async () => {
+  setup(); db.categories.push({ id: 'transport-id', user_id: 'user-1', name: 'Transport', type: 'expense' });
+  await send('transport 15rb cash');
+  assert(active().length === 1);
+  await send('kategori makan');
+  assert(aiCalls.length === 0, 'known category command must not call AI');
+  assert(active()[0].category_id === 'food-id', 'quick category correction still works');
+  assert(latestReply().includes('Kategori Berhasil Diubah'), latestReply());
+  await send('kategori');
+  assert(aiCalls.length === 0, 'category list must not call AI');
+  assert(latestReply().includes('Makan'), latestReply());
+});
+Deno.test('kategori draft correction still completes the pending draft', async () => {
+  setup(); await send('misteri 25rb cash');
+  assert(active().length === 0); assert(latestReply().includes('1. Makan'));
+  await send('kategori makan');
+  assert(aiCalls.length === 0, 'draft answer must not call AI');
+  assert(active().length === 1);
+  assert(active()[0].category_id === 'food-id');
+  assert(latestReply().includes('Tercatat'), latestReply());
+});
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });

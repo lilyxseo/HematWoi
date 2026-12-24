@@ -6,11 +6,21 @@
 
 export type AiAnswer = { ok: true; answer: string } | { ok: false; reason: string };
 
-const QUESTION_WORDS = /\b(berapa|kenapa|mengapa|gimana|bagaimana|apa|apakah|kapan|mana|siapa|saran|tips|menurutmu|jelaskan|tolong|bisakah|bolehkah|haruskah|boros|hemat|aman|rekomendasi)\b/;
+const QUESTION_WORDS = /\b(berapa|kenapa|mengapa|gimana|bagaimana|apa|apakah|kapan|mana|siapa|saran|tips|menurutmu|jelaskan|tolong|bisakah|bolehkah|haruskah|boros|hemat|aman|rekomendasi|paling|terbesar|terboros|terbanyak|tersering)\b/;
 
 export function looksLikeQuestion(text: string): boolean {
   const q = text.toLowerCase().trim();
   return q.includes("?") || QUESTION_WORDS.test(q);
+}
+
+// Frasa pertanyaan/analisis, mis. nilai perintah "kategori paling boros
+// minggu ini". Bentuk seperti ini bukan nama kategori/akun, jadi harus
+// dijawab AI, bukan dicari sebagai nama kategori.
+const ANALYSIS_PHRASES = /\b(paling|terbesar|terboros|terbanyak|tersering|boros|berapa|kenapa|mengapa|gimana|bagaimana|apa|apakah|mana|kapan)\b|\b(minggu|bulan|hari|tahun) (ini|lalu|kemarin)\b/;
+
+export function looksLikeAnalysisQuestion(text: string): boolean {
+  const q = text.toLowerCase().trim();
+  return q.includes("?") || ANALYSIS_PHRASES.test(q);
 }
 
 // Pesan mirip perintah pencatatan tapi tidak lengkap (mis. menyebut kategori

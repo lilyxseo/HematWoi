@@ -1,6 +1,6 @@
 import { detailedReceipt, parseHistoryDeleteCommand, parseAdjustCommand, quickEditAlias, selectPendingChoice, splitRecordingLines, correctCommandTypo, matchUniqueName } from "./recording.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
-import { askHematWoiAi, looksLikeIncompleteCommand } from "./ai.ts";
+import { askHematWoiAi, looksLikeAnalysisQuestion, looksLikeIncompleteCommand } from "./ai.ts";
 
 type JsonValue = string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[];
 
@@ -9147,11 +9147,39 @@ Deno.serve(async (req: Request) => {
       reply = editResult.reply;
       parsedLog = editResult.parsedLog;
     } else if (parseLastTransactionQuickEditCommand(normalized)) {
-      console.log("[ROUTE MATCH]", { route: "quick_edit_last_transaction", normalized, isGroup, contextKey });
       const quickEditCommand = parseLastTransactionQuickEditCommand(normalized)!;
-      const quickEditResult = await handleQuickFixCommand(userId, contextKey, quickEditCommand);
-      reply = quickEditResult.reply;
-      parsedLog = quickEditResult.parsedLog;
+      // "kategori <nama>" adalah pencarian/koreksi berdasarkan kategori dan
+      // tetap jalur biasa. Tapi "kategori paling boros minggu ini" adalah
+      // pertanyaan analisis, bukan nama kategori: teruskan ke AI. Frasa
+      // bebas multi-kata yang bukan nama kategori/akun dikenal juga ke AI;
+      // satu kata tak dikenal tetap jalur biasa (percobaan koreksi/typo).
+      // Draft tertunda sudah ditangani handlePendingAnswer di atas, jadi
+      // jawaban draft tidak pernah sampai ke sini.
+      let routeQuickEditToAi = false;
+      if (quickEditCommand.field === "category" || quickEditCommand.field === "account") {
+        const value = String(quickEditCommand.value).trim();
+        if (looksLikeAnalysisQuestion(value)) {
+          routeQuickEditToAi = true;
+        } else if (value.split(/\s+/).filter(Boolean).length > 1) {
+          const known = quickEditCommand.field === "category"
+            ? await findCategory(userId, value)
+            : await findAccount(userId, value);
+          routeQuickEditToAi = !known;
+        }
+      }
+      if (routeQuickEditToAi) {
+        console.log("[ROUTE MATCH]", { route: "ai_analysis_question", normalized, isGroup, contextKey });
+        const { data: aiAccountRows, error: aiAccountError } = await getAccountsBaseQuery(userId, "id,name,type");
+        if (aiAccountError) throw aiAccountError;
+        const unknown = await handleUnknownMessage(userId, message, (aiAccountRows ?? []) as Array<{ id: string; name: string; type: string }>);
+        reply = unknown.reply;
+        parsedLog = unknown.parsedLog;
+      } else {
+        console.log("[ROUTE MATCH]", { route: "quick_edit_last_transaction", normalized, isGroup, contextKey });
+        const quickEditResult = await handleQuickFixCommand(userId, contextKey, quickEditCommand);
+        reply = quickEditResult.reply;
+        parsedLog = quickEditResult.parsedLog;
+      }
     } else if (simpleCalculatorExpression) {
       console.log("[ROUTE MATCH]", {
         route: "calculator",
