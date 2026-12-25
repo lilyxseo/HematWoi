@@ -206,6 +206,8 @@ export function looksLikeFollowUp(text: string): boolean {
   if (!q.includes("?") && /\b(enak|kenyang|seru|asik|mantap|capek|lelah|laper|lapar)\b/.test(q) &&
     !/\b(berapa|brp|total|habis|boros)\b/.test(q)) return false;
   if (isDaysAgoFollowUp(q)) return true;
+  if (stateFollowUpKind(q)) return true;
+  if (isCorrectionMessage(q)) return true;
   if (isDateListFollowUp(q)) return true;
   if (breakdownFollowUpKind(q)) return true;
   if (dateBreakdownRequest(q)) return true;
@@ -515,7 +517,9 @@ const FILTER_STOPWORDS = new Set([
   "terakhirnya", "dongnya", "ganti", "topik", "luar", "itu", "ini",
   // Frekuensi/tanggal follow-up: "brp kali beli indomie" subjeknya
   // indomie, bukan "kali indomie"; "tanggal brp aja" tanpa subjek.
-  "kali", "sering", "frekuensi", "tgl", "kpn",
+  "kali", "sering", "frekuensi", "tgl", "kpn", "dibeli", "beliin",
+  "januari", "februari", "maret", "april", "mei", "juni", "juli",
+  "agustus", "september", "oktober", "november", "desember",
 ]);
 
 function isoDate(year: number, monthIndex: number, day: number): string {
@@ -534,16 +538,37 @@ export function explicitPeriodFromQuestion(question: string, today: string): Exp
   if (!q) return null;
   const [year, month, day] = today.split("-").map(Number);
   const lastDays = q.match(/(\d{1,3})\s*hari terakhir/);
+  // Nama bulan eksplisit ("bulan November", "November 2025", "22
+  // November"): bulan itu pada tahun yang disebut, atau kemunculan
+  // terakhir yang masuk akal (bulan > bulan berjalan = tahun lalu).
+  // Periode historis tidak boleh diganti 30 hari terakhir/default.
+  const monthName = q.match(/\b(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)\b(?:\s+(\d{4}))?/);
+  if (monthName) {
+    const m = ID_MONTHS[monthName[1]];
+    const y = monthName[2] ? Number(monthName[2]) : m > month ? year - 1 : year;
+    const monthLabel = `${monthName[1].charAt(0).toUpperCase()}${monthName[1].slice(1)} ${y}`;
+    const dayMatch = q.match(new RegExp(`(?:tanggal\\s+)?(\\d{1,2})\\s+${monthName[1]}\\b`));
+    if (dayMatch && Number(dayMatch[1]) >= 1 && Number(dayMatch[1]) <= 31) {
+      const single = isoDate(y, m - 1, Number(dayMatch[1]));
+      return { dateFrom: single, dateTo: single, periodLabel: `${Number(dayMatch[1])} ${monthLabel}` };
+    }
+    const isCurrentMonth = y === year && m === month;
+    return {
+      dateFrom: isoDate(y, m - 1, 1),
+      dateTo: isCurrentMonth ? today : isoDate(y, m, 0),
+      periodLabel: monthLabel,
+    };
+  }
   if (/(bulan|bln) ini/.test(q) && /(bulan|bln) lalu/.test(q)) {
     return { dateFrom: isoDate(year, month - 2, 1), dateTo: today, periodLabel: "bulan lalu s.d. bulan ini" };
   }
-  if (/(bulan|bln) lalu/.test(q)) {
+  if (/(bulan|bln) (lalu|sebelumnya)/.test(q)) {
     return { dateFrom: isoDate(year, month - 2, 1), dateTo: isoDate(year, month - 1, 0), periodLabel: "bulan lalu" };
   }
   if (/(bulan|bln) ini/.test(q)) {
     return { dateFrom: isoDate(year, month - 1, 1), dateTo: today, periodLabel: "bulan ini" };
   }
-  if (/minggu lalu/.test(q)) {
+  if (/minggu (lalu|sebelumnya)/.test(q)) {
     const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
     const monday = new Date(Date.UTC(year, month - 1, day - ((dow + 6) % 7) - 7));
     return {
@@ -668,6 +693,7 @@ export function isSmallTalkOrCapability(text: string): boolean {
 // Sapaan/pertanyaan umum tanpa data cukup satu tahap seperti biasa.
 export function needsDataQuery(text: string): boolean {
   const q = text.toLowerCase().trim();
+  if (isCorrectionMessage(q) || stateFollowUpKind(q)) return true;
   if (isSmallTalkOrCapability(q)) return false;
   if (/^(halo|hai|hi|hello|hei|pagi|siang|sore|malam|makasih|terima kasih|oke|ok|sip|mantap)[\s!.]*$/.test(q)) return false;
   return looksLikeQuestion(q) || looksLikeAnalysisQuestion(q) || FINANCE_SIGNAL.test(q);
@@ -681,7 +707,7 @@ export function buildAiQuerySpecPrompt(
   conversationContext = "",
 ): { question: string; context: string } {
   return {
-    question: `[QUERY_SPEC] Pertanyaan user: ${question.slice(0, 500)}\nKeluarkan HANYA satu objek JSON query spec, tanpa teks lain, tanpa markdown.`,
+    question: `[QUERY_SPEC] Pertanyaan user: ${question.slice(0, 500)}\nKeluarkan HANYA satu objek JSON plan, tanpa teks lain, tanpa markdown.`,
     context: [
       // Tahap-1 hanya mengeluarkan JSON spec; pengetahuan dasar penuh
       // tidak perlu di sini (hemat token), cukup inti yang relevan.
@@ -690,11 +716,219 @@ export function buildAiQuerySpecPrompt(
       ...(conversationContext
         ? [`Konteks percakapan sebelumnya (pertanyaan lanjutan seperti 'itu/tadi/nya/berapa hari lalu' merujuk ke sini; buat spec untuk hal yang dirujuk, atau source=none bila cukup dijawab dari konteks ini):\n${conversationContext.slice(0, 1200)}`]
         : []),
-      "Skema query yang diizinkan (JSON):",
+      "Skema plan yang diizinkan (JSON): {\"correctedQuestion\":\"hanya bila pesan user adalah koreksi pertanyaan sebelumnya\",\"steps\":[{\"tool\":\"query_transactions|get_accounts|get_budgets|get_goals|get_debts|get_subscriptions\",\"args\":{...spec di bawah...}}],\"mustAnswer\":[\"sub-permintaan yang wajib dijawab\"]}. Maks 3 steps berurutan; langkah lanjutan boleh memakai dateFrom/dateTo \"$prev.topDate\" untuk tanggal tertinggi hasil langkah sebelumnya. Multi-intent wajib lengkap: mis. \"Bulan November paling banyak jajan tanggal berapa dan apa aja?\" = step1 groupBy day kategori Jajan periode November urut desc + step2 detail transaksi $prev.topDate, mustAnswer [tanggal tertinggi,total,detail transaksi]. Follow-up (\"apa aja yang dibeli\", \"yang paling mahal apa\", \"kalau minggu sebelumnya\") lengkapi parameter dari state percakapan di konteks; JANGAN ganti periode/kategori/filter state tanpa penyebutan eksplisit. Koreksi (\"typo harusnya bulan\", \"bukan makan tapi jajan\", \"maksud saya...\"): keluarkan correctedQuestion hasil rekonstruksi pertanyaan sebelumnya dengan semua parameter lama kecuali yang dikoreksi, plus steps untuk pertanyaan terkoreksi itu.",
+      "Skema spec per step (JSON):",
       '{"source":"transactions|goals|debts|subscriptions|budgets|accounts|none","dateFrom":"YYYY-MM-DD","dateTo":"YYYY-MM-DD","category":"nama kategori","account":"nama akun","titleContains":"kata pada judul","type":"expense|income","weekday":0,"groupBy":"none|day|category|title|account|month|weekday","metric":"sum|count|avg|max|min","order":"desc|asc","sort":"date|amount","limit":10}',
-      "Aturan: weekday 0=Minggu,1=Senin,2=Selasa,3=Rabu,4=Kamis,5=Jumat,6=Sabtu. dateFrom/dateTo inklusif, maks rentang 366 hari; untuk 'bulan ini' pakai tanggal 1 bulan ini sampai HARI INI (bukan akhir bulan), 'bulan lalu' pakai tanggal 1 sampai akhir bulan lalu, 'sebulan terakhir/30 hari' pakai 30 hari terakhir, 'minggu ini' Senin minggu ini sampai hari ini, tanpa keterangan waktu pakai 30 hari terakhir, KECUALI pertanyaan 'terakhir/kapan terakhir ...' yang harus memakai 366 hari terakhir (dateFrom = hari ini dikurangi 365 hari), sort=date, order=desc, groupBy=none, limit=5, titleContains=item yang ditanya, supaya transaksi terakhir ketemu walau sudah lama. Untuk bensin/BBM cukup titleContains=bensin, backend memperluas sinonimnya (pertalite/pertamax/solar/dll). category/account hanya bila user menyebut kategori/akun tertentu. titleContains untuk item tertentu mis. kopi. groupBy day untuk 'hari apa paling banyak', category untuk per kategori, title untuk per item, weekday untuk per hari dalam seminggu. metric max untuk transaksi/hari terbesar. Bila pertanyaan tidak butuh data (sapaan/umum), source=none. Field yang tidak perlu boleh dihilangkan.",
+      "Aturan: weekday 0=Minggu,1=Senin,2=Selasa,3=Rabu,4=Kamis,5=Jumat,6=Sabtu. dateFrom/dateTo inklusif, maks rentang 366 hari; untuk 'bulan ini' pakai tanggal 1 bulan ini sampai HARI INI (bukan akhir bulan), 'bulan lalu' pakai tanggal 1 sampai akhir bulan lalu, nama bulan eksplisit (mis. November) pakai tanggal 1 sampai akhir bulan itu pada kemunculan terakhir yang masuk akal (bulan berjalan: 1 sampai hari ini) dan sebut tahunnya di jawaban, JANGAN diganti 30 hari terakhir, 'sebulan terakhir/30 hari' pakai 30 hari terakhir, 'minggu ini' Senin minggu ini sampai hari ini, tanpa keterangan waktu pakai 30 hari terakhir, KECUALI pertanyaan 'terakhir/kapan terakhir ...' yang harus memakai 366 hari terakhir (dateFrom = hari ini dikurangi 365 hari), sort=date, order=desc, groupBy=none, limit=5, titleContains=item yang ditanya, supaya transaksi terakhir ketemu walau sudah lama. Untuk bensin/BBM cukup titleContains=bensin, backend memperluas sinonimnya (pertalite/pertamax/solar/dll). category/account hanya bila user menyebut kategori/akun tertentu. titleContains untuk item tertentu mis. kopi. groupBy day untuk 'hari apa paling banyak', category untuk per kategori, title untuk per item, weekday untuk per hari dalam seminggu. metric max untuk transaksi/hari terbesar. Bila pertanyaan tidak butuh data (sapaan/umum), source=none. Field yang tidak perlu boleh dihilangkan.",
       `Kategori yang ada: ${categoryNames.slice(0, 40).join(", ") || "-"}`,
       `Akun yang ada: ${accountNames.slice(0, 20).join(", ") || "-"}`,
     ].join("\n"),
   };
+}
+
+// ---- Shared AI Engine Fase 1: kontrak bersama HW/WMS (adapter HW) ----
+// Kontrak versioned yang sama dengan WMS (desain: shared-ai-engine-design.md
+// di goal tes): state envelope v1, correction event, tool descriptor,
+// log event, aturan periode + answer completeness. Implementasi tipis per
+// bot (TS di HW, JS di WMS), eksekusi/data tetap terpisah per aplikasi.
+// State HW disimpan di parsed.state log yang ada (tanpa tabel/schema baru);
+// TTL tetap 60 menit sampai user memutuskan menyamakan 2 jam.
+
+export const AI_ENGINE_CONTRACT_VERSION = 1;
+export const AI_PROMPT_VERSION = "hw-shared-v1";
+
+export type AiConversationState = {
+  v: 1;
+  app: "hematwoi";
+  updatedAt: string;
+  ttlSec: number;
+  activeIntent: string | null;
+  topic: string | null;
+  entities: { category?: string; account?: string; titleContains?: string; type?: "expense" | "income" };
+  period: { start: string; end: string; label: string; kind: string } | null;
+  filters: AiConversationFilter;
+  selected: { date: string | null; index: number | null; ids: string[]; total?: number; count?: number };
+  lastRequest: { text: string; subRequests: string[]; tools: string[] };
+  lastResult: { summary: string; refs: string[]; at: string } | null;
+  pendingRequest: string | null;
+  correction: { ofText: string; changes: Record<string, string>; at: string } | null;
+};
+
+export function stateToFilter(state: AiConversationState | null | undefined): AiConversationFilter | null {
+  if (!state) return null;
+  const f = state.filters ?? {};
+  const filter: AiConversationFilter = {
+    titleContains: f.titleContains ?? state.entities?.titleContains,
+    category: f.category ?? state.entities?.category,
+    account: f.account ?? state.entities?.account,
+    type: f.type ?? state.entities?.type,
+    dateFrom: f.dateFrom ?? state.period?.start,
+    dateTo: f.dateTo ?? state.period?.end,
+    periodLabel: f.periodLabel ?? state.period?.label,
+  };
+  return filter.titleContains || filter.category || filter.account || filter.dateFrom ? filter : null;
+}
+
+export function describeState(state: AiConversationState | null | undefined): string {
+  if (!state) return "";
+  const parts = [
+    state.topic ? `topik "${state.topic}"` : "",
+    state.entities?.category ? `kategori ${state.entities.category}` : "",
+    state.entities?.titleContains ? `kata kunci "${state.entities.titleContains}"` : "",
+    state.entities?.account ? `akun ${state.entities.account}` : "",
+    state.period ? `periode ${state.period.label} (${state.period.start} s.d. ${state.period.end})` : "",
+    state.selected?.date ? `tanggal terpilih ${state.selected.date}${state.selected.total !== undefined ? ` total ${state.selected.total}` : ""}${state.selected.count !== undefined ? ` ${state.selected.count} transaksi` : ""}` : "",
+    state.pendingRequest ? `permintaan belum tuntas: ${state.pendingRequest}` : "",
+  ].filter(Boolean);
+  return parts.join(", ");
+}
+
+// Sub-permintaan yang diminta user dalam satu pesan (multi-intent).
+// Validator kelengkapan memakai daftar ini; planner juga mengeluarkannya.
+export function requestedSubRequests(message: string): string[] {
+  const q = message.toLowerCase();
+  const parts: string[] = [];
+  if (/\b(paling banyak|paling boros|terbanyak|terbesar|paling besar|maksimum|tertinggi)\b/.test(q) && /\b(tanggal|hari)\b/.test(q)) parts.push("tanggal tertinggi");
+  if (/\b(apa aja|apa saja|apa yang dibeli|dibeli apa|detail|rinci|rincian|list|daftar|sebutin|sebutkan|transaksinya)\b/.test(q)) parts.push("detail transaksi");
+  if (/\b(total|berapa|brp|habis)\b/.test(q)) parts.push("total");
+  if (/\b(kapan|tanggal berapa|tanggal brp)\b/.test(q) && !parts.includes("tanggal tertinggi")) parts.push("tanggal");
+  if (/\b(bandingkan|perbandingan|vs|dibanding)\b/.test(q)) parts.push("perbandingan");
+  if (/\b(rata-rata|rata rata)\b/.test(q)) parts.push("rata-rata");
+  if (/\b(pakai akun|akun apa|dari akun|dompet apa)\b/.test(q)) parts.push("akun");
+  return parts;
+}
+
+// Koreksi percakapan: merujuk permintaan sebelumnya dan mengubah sebagian.
+// Bukan edit transaksi: koreksi pertanyaan hanya bila ada konteks AI dan
+// pesan tidak membawa nominal/akun pencatatan yang jelas (dicek pemanggil).
+const CORRECTION_MARKERS = /\b(typo|salah ketik|maksud saya|maksudku|harusnya|seharusnya|bukan itu|yang tadi salah|tadi salah|salah nominal|yang sebelumnya aja|yang sebelumnya saja|ralat|koreksi pertanyaan|ganti jadi|ubah jadi)\b|^bukan\s+\S+\s+tapi\s+\S+/;
+export function isCorrectionMessage(message: string): boolean {
+  const q = message.toLowerCase().replace(/[!?.,]/g, " ").replace(/\s+/g, " ").trim();
+  if (!q || q.split(/\s+/).length > 14) return false;
+  if (CORRECTION_MARKERS.test(q)) return true;
+  // "ganti november" / "bukan makan tapi jajan" bentuk pendek.
+  if (/^ganti\s+\S+$/.test(q)) return true;
+  return false;
+}
+
+function editDistance(a: string, b: string): number {
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+  }
+  return dp[a.length][b.length];
+}
+
+// Rekonstruksi deterministik sebagai validasi/fallback koreksi AI:
+// ganti token paling mirip di pertanyaan sebelumnya dengan token koreksi,
+// pertahankan semua parameter lain persis.
+export function reconstructCorrectedQuestion(previous: string, correction: string): string | null {
+  const prev = previous.trim();
+  const q = correction.toLowerCase().replace(/[!?.,]/g, " ").replace(/\s+/g, " ").trim();
+  if (!prev || !q) return null;
+  const bukanTapi = q.match(/^bukan\s+(\S+(?:\s+\S+)?)\s+tapi\s+(\S+(?:\s+\S+)?)$/);
+  if (bukanTapi) {
+    const re = new RegExp(`\\b${bukanTapi[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+    return re.test(prev) ? prev.replace(re, bukanTapi[2]) : null;
+  }
+  const replacement = q.match(/(?:harusnya|seharusnya|maksud saya|maksudku|ganti jadi|ubah jadi|ganti)\s+(.+)$/)?.[1]?.trim();
+  if (!replacement || replacement.split(/\s+/).length > 3) return null;
+  const words = prev.replace(/[?!.,]/g, "").split(/\s+/).filter(Boolean);
+  if (replacement.split(/\s+/).length === 1) {
+    let best = -1;
+    let bestDist = Infinity;
+    words.forEach((w, i) => {
+      const d = editDistance(w.toLowerCase(), replacement);
+      if (d < bestDist) { bestDist = d; best = i; }
+    });
+    // Hanya ganti bila memang mirip (typo), bukan menebak kata lain.
+    if (best < 0 || bestDist > Math.max(2, Math.floor(replacement.length / 2))) return null;
+    words[best] = replacement.charAt(0).toUpperCase() + replacement.slice(1);
+    return `${words.join(" ")}?`;
+  }
+  return null;
+}
+
+// Plan multi-step planner: {correctedQuestion?, steps:[{tool,args}|spec],
+// mustAnswer:[...]}. Tool HW bernama query_* memetakan query spec allowlist
+// yang sama; maks 3 langkah; placeholder $prev.topDate dari hasil langkah
+// sebelumnya. Spec tunggal lama tetap diterima (kompatibel).
+export type AiQueryPlan = {
+  correctedQuestion?: string;
+  steps: AiQuerySpec[];
+  mustAnswer: string[];
+  tools: string[];
+};
+const TOOL_SOURCE: Record<string, AiQuerySource> = {
+  query_transactions: "transactions",
+  get_accounts: "accounts",
+  get_budgets: "budgets",
+  get_goals: "goals",
+  get_debts: "debts",
+  get_subscriptions: "subscriptions",
+};
+export function parseAiQueryPlan(answer: string): AiQueryPlan | null {
+  const start = answer.indexOf("{");
+  const end = answer.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  let obj: Record<string, unknown>;
+  try {
+    obj = JSON.parse(answer.slice(start, end + 1)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const mustAnswer = Array.isArray(obj.mustAnswer)
+    ? obj.mustAnswer.filter((x): x is string => typeof x === "string").slice(0, 8)
+    : [];
+  const correctedQuestion = typeof obj.correctedQuestion === "string" && obj.correctedQuestion.trim()
+    ? obj.correctedQuestion.trim().slice(0, 500)
+    : undefined;
+  const rawSteps = Array.isArray(obj.steps) ? obj.steps.slice(0, 3) : null;
+  if (!rawSteps) {
+    const single = validateAiQuerySpec(obj);
+    return single ? { correctedQuestion, steps: [single], mustAnswer, tools: [`query_${single.source}`] } : null;
+  }
+  const steps: AiQuerySpec[] = [];
+  const tools: string[] = [];
+  for (const raw of rawSteps) {
+    if (!raw || typeof raw !== "object") return null;
+    const step = raw as Record<string, unknown>;
+    const tool = typeof step.tool === "string" ? step.tool : undefined;
+    const args = (step.args && typeof step.args === "object" ? step.args : step) as Record<string, unknown>;
+    const withSource = tool && TOOL_SOURCE[tool] && !args.source ? { ...args, source: TOOL_SOURCE[tool] } : args;
+    // Placeholder tanggal hasil langkah sebelumnya divalidasi terpisah:
+    // ganti sementara dengan tanggal valid agar allowlist tetap ketat.
+    const placeholder = withSource.dateFrom === "$prev.topDate" || withSource.dateTo === "$prev.topDate";
+    const probe = placeholder
+      ? { ...withSource, dateFrom: withSource.dateFrom === "$prev.topDate" ? "2000-01-01" : withSource.dateFrom, dateTo: withSource.dateTo === "$prev.topDate" ? "2000-01-01" : withSource.dateTo }
+      : withSource;
+    const spec = validateAiQuerySpec(probe);
+    if (!spec) return null;
+    if (placeholder) {
+      if (withSource.dateFrom === "$prev.topDate") spec.dateFrom = "$prev.topDate";
+      if (withSource.dateTo === "$prev.topDate") spec.dateTo = "$prev.topDate";
+    }
+    steps.push(spec);
+    tools.push(tool ?? `query_${spec.source}`);
+  }
+  return steps.length > 0 ? { correctedQuestion, steps, mustAnswer, tools } : null;
+}
+
+// Follow-up yang diselesaikan dari state terstruktur (parameter dilengkapi
+// dari state, periode/kategori tidak diganti tanpa alasan eksplisit).
+export type StateFollowUpKind = "detail_items" | "most_expensive" | "accounts_used" | "total_all" | "previous_period" | "compare_month" | null;
+export function stateFollowUpKind(message: string): StateFollowUpKind {
+  const q = message.toLowerCase().replace(/[!?.,]/g, " ").replace(/\s+/g, " ").trim();
+  if (!q || q.split(/\s+/).length > 10) return null;
+  if (/^(apa aja|apa saja|apa yang dibeli|apa aja yang dibeli|apa saja yang dibeli|dibeli apa aja|yang dibeli apa|yang dibeli apa aja|isinya apa aja|detail transaksinya|transaksinya apa aja)( dong)?$/.test(q)) return "detail_items";
+  if (/^(tampilkan|tampilin|lihat|sebutin|sebutkan) detailnya( dong)?$/.test(q)) return "detail_items";
+  if (/^(yang paling mahal apa|paling mahal apa|yang termahal apa|terbesarnya apa|yang paling besar apa)( dong)?$/.test(q)) return "most_expensive";
+  if (/^(pakai akun apa|akunnya apa|dari akun apa|pakai dompet apa|dompetnya apa)( dong)?$/.test(q)) return "accounts_used";
+  if (/^(total semuanya berapa|total semuanya|totalnya semua berapa|jumlah semuanya berapa)( dong)?$/.test(q)) return "total_all";
+  if (/^(kalau minggu sebelumnya|minggu sebelumnya gimana|kalau minggu lalu|minggu lalu gimana|kalau bulan sebelumnya|bulan sebelumnya gimana)( dong)?$/.test(q)) return "previous_period";
+  if (/^bandingkan (sama|dengan) (januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)( dong)?$/.test(q)) return "compare_month";
+  return null;
 }

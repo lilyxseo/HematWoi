@@ -1238,5 +1238,218 @@ Deno.test('bank: rantai Indomie — tanggal brp aja daftar tanggal konteks, buka
   assert(latestReply().includes('Format tanggal tidak valid'), latestReply());
 });
 
+// ---- Shared AI Engine HW: state, koreksi, multi-intent (brief 2026-12-25 18.50) ----
+// Data dummy setara kasus aktual: Jajan November tertinggi 22 Nov,
+// Rp53.266 dari 4 transaksi. Pengeluaran lain besar tidak boleh ikut.
+function novemberSeed() {
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const year = jakarta.getMonth() + 1 >= 11 ? jakarta.getFullYear() : jakarta.getFullYear() - 1;
+  const nov = (day: number) => `${year}-11-${String(day).padStart(2, '0')}`;
+  db.categories.push({ id: 'jajan-id', user_id: 'user-1', name: 'Jajan', type: 'expense' });
+  db.transactions = [
+    { id: 'n1', user_id: 'user-1', category_id: 'jajan-id', account_id: 'cash-id', type: 'expense', amount: 15000, date: nov(22), title: 'kopi susu' },
+    { id: 'n2', user_id: 'user-1', category_id: 'jajan-id', account_id: 'bank-id', type: 'expense', amount: 12266, date: nov(22), title: 'roti bakar' },
+    { id: 'n3', user_id: 'user-1', category_id: 'jajan-id', account_id: 'cash-id', type: 'expense', amount: 18000, date: nov(22), title: 'momoyo' },
+    { id: 'n4', user_id: 'user-1', category_id: 'jajan-id', account_id: 'cash-id', type: 'expense', amount: 8000, date: nov(22), title: 'gorengan' },
+    { id: 'n5', user_id: 'user-1', category_id: 'jajan-id', account_id: 'cash-id', type: 'expense', amount: 20000, date: nov(10), title: 'kopi' },
+    { id: 'n6', user_id: 'user-1', category_id: 'jajan-id', account_id: 'cash-id', type: 'expense', amount: 30000, date: nov(3), title: 'mie ayam' },
+    { id: 'n7', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 900000, date: nov(22), title: 'belanja bulanan' },
+    { id: 'n8', user_id: 'user-1', category_id: 'jajan-id', account_id: 'cash-id', type: 'income', amount: 999000, date: nov(22), title: 'jajan masuk' },
+    { id: 'n9', user_id: 'user-1', category_id: 'jajan-id', account_id: 'cash-id', type: 'expense', amount: 40000, date: `${year}-10-15`, title: 'kopi oktober' },
+  ];
+  return { year, nov };
+}
+const NOV_PEAK_SPEC = (year: number) => JSON.stringify({ source: 'transactions', category: 'Jajan', type: 'expense', dateFrom: `${year}-11-01`, dateTo: `${year}-11-30`, groupBy: 'day', metric: 'sum', order: 'desc', limit: 5 });
+
+Deno.test('shared-engine: November paling banyak jajan + apa aja = tanggal+total+detail satu respons', async () => {
+  setup(); const { year } = novemberSeed();
+  aiSpecAnswer = NOV_PEAK_SPEC(year);
+  // AI tahap-2 disimulasikan menjawab sebagian (hanya tanggal+total):
+  // validasi kelengkapan wajib melengkapi detail 4 transaksi.
+  aiAnswerText = `Paling banyak jajan tanggal 22 November ${year}, total Rp53.266.`;
+  await send('Bulan November paling banyak jajan tanggal berapa dan apa aja?');
+  const reply = latestReply();
+  assert(reply.includes('22 November'), reply);
+  assert(reply.includes('53.266'), reply);
+  for (const title of ['kopi susu', 'roti bakar', 'momoyo', 'gorengan']) {
+    assert(reply.toLowerCase().includes(title), `detail ${title} missing: ${reply}`);
+  }
+  assert(!reply.includes('belanja bulanan') && !reply.includes('999.000'), reply);
+  const state = db.whatsapp_message_logs.at(-1).parsed.state;
+  assert(state?.entities?.category === 'Jajan' && state?.selected?.date === `${year}-11-22`, JSON.stringify(state));
+  assert(state?.period?.start === `${year}-11-01` && state?.period?.end === `${year}-11-30`, JSON.stringify(state));
+  assert(active().length === 9, 'AI query must not mutate transactions');
+});
+
+Deno.test('shared-engine: follow-up apa aja yang dibeli memakai state 22 Nov, bukan periode baru', async () => {
+  setup(); const { year } = novemberSeed();
+  aiSpecAnswer = NOV_PEAK_SPEC(year);
+  aiAnswerText = `Paling banyak jajan 22 November ${year} Rp53.266 dari 4 transaksi.`;
+  await send('Bulan November paling banyak jajan tanggal berapa dan apa aja?');
+  // Planner disimulasikan salah ganti periode 30 hari terakhir: state menang.
+  aiCalls = [];
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', category: 'Jajan', type: 'expense', groupBy: 'none', metric: 'sum', limit: 10 });
+  aiAnswerText = 'Detail 30 hari terakhir (salah, tidak boleh terkirim).';
+  await send('Apa aja yang dibeli?');
+  const reply = latestReply();
+  for (const title of ['kopi susu', 'roti bakar', 'momoyo', 'gorengan']) {
+    assert(reply.toLowerCase().includes(title), `detail ${title} missing: ${reply}`);
+  }
+  assert(reply.includes('22 November') && reply.includes('53.266'), reply);
+  assert(!reply.includes('30 hari'), reply);
+});
+
+Deno.test('shared-engine: koreksi typo harusnya bulan merekonstruksi pertanyaan November', async () => {
+  setup(); const { year } = novemberSeed();
+  aiSpecAnswer = NOV_PEAK_SPEC(year);
+  aiAnswerText = `Paling banyak jajan 22 November ${year} Rp53.266.`;
+  await send('Bukan November paling banyak jajan tanggal berapa dan apa aja?');
+  // Planner koreksi mengembalikan pertanyaan terkoreksi + plan.
+  aiSpecAnswer = JSON.stringify({
+    correctedQuestion: 'Bulan November paling banyak jajan tanggal berapa dan apa aja?',
+    steps: [JSON.parse(NOV_PEAK_SPEC(year))],
+    mustAnswer: ['tanggal tertinggi', 'total', 'detail transaksi'],
+  });
+  aiAnswerText = `Paling banyak jajan 22 November ${year}, total Rp53.266 dari 4 transaksi.`;
+  await send('Typo harusnya bulan.');
+  const reply = latestReply();
+  assert(reply.includes('22 November') && reply.includes('53.266'), reply);
+  for (const title of ['kopi susu', 'roti bakar', 'momoyo', 'gorengan']) {
+    assert(reply.toLowerCase().includes(title), `detail ${title} missing after correction: ${reply}`);
+  }
+  const parsed = db.whatsapp_message_logs.at(-1).parsed;
+  assert(String(parsed.topicQuestion).startsWith('Bulan November'), JSON.stringify(parsed.topicQuestion));
+  assert(parsed.state?.selected?.date === `${year}-11-22`, JSON.stringify(parsed.state));
+});
+
+Deno.test('shared-engine bank: vektor periode deterministik (test vector bersama HW/WMS)', async () => {
+  setup(); bankSeed();
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = iso(jakarta);
+  const y = jakarta.getFullYear(), m = jakarta.getMonth();
+  const shift = (n: number) => { const d = new Date(jakarta); d.setDate(jakarta.getDate() + n); return iso(d); };
+  const monday = shift(-((jakarta.getDay() + 6) % 7));
+  const monthNameYear = (monthIdx: number) => (monthIdx + 1 > m + 1 ? y - 1 : y);
+  const cases: Array<[string, string, string]> = [
+    ['total pengeluaran bulan ini berapa', iso(new Date(y, m, 1)), today],
+    ['total pengeluaran bulan lalu berapa', iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))],
+    ['total pengeluaran minggu ini berapa', monday, today],
+    ['total pengeluaran minggu lalu berapa', shift(-((jakarta.getDay() + 6) % 7) - 7), shift(-((jakarta.getDay() + 6) % 7) - 1)],
+    ['pengeluaran kemarin berapa', shift(-1), shift(-1)],
+    ['pengeluaran hari ini berapa', today, today],
+    ['pengeluaran 30 hari terakhir berapa', shift(-29), today],
+    ['pengeluaran 7 hari terakhir berapa', shift(-6), today],
+    ['total jajan November berapa', `${monthNameYear(10)}-11-01`, `${monthNameYear(10)}-11-30`],
+    ['total jajan Oktober berapa', `${monthNameYear(9)}-10-01`, `${monthNameYear(9)}-10-31`],
+    ['total jajan Januari berapa', `${monthNameYear(0)}-01-01`, `${monthNameYear(0)}-01-31`],
+    ['total jajan November 2025 berapa', '2025-11-01', '2025-11-30'],
+    ['berapa jajan 22 November', `${monthNameYear(10)}-11-22`, `${monthNameYear(10)}-11-22`],
+  ];
+  for (const [msg, from, to] of cases) {
+    aiCalls = [];
+    // Spec planner sengaja salah periode: backend deterministik menang.
+    aiSpecAnswer = JSON.stringify({ source: 'transactions', type: 'expense', dateFrom: '2000-01-01', dateTo: '2000-01-31', groupBy: 'none', metric: 'sum', limit: 5 });
+    aiAnswerText = 'Totalnya dari data.';
+    await send(msg);
+    assert(aiCalls.length > 0, `${msg}: no AI call, reply=${latestReply()}`);
+    const ctx = aiCalls.at(-1)!.context;
+    assert(ctx.includes(`Periode ${from} s.d. ${to}`) || ctx.includes(`pada ${from} s.d. ${to}`), `${msg}: expected ${from}..${to}`);
+  }
+});
+
+Deno.test('shared-engine bank: varian koreksi mempertahankan parameter lama', async () => {
+  const chains: Array<{ first: string; correction: string; planCorrected: string | null }> = [
+    { first: 'Bukan November paling banyak jajan tanggal berapa dan apa aja?', correction: 'maksud saya bulan', planCorrected: null },
+    { first: 'Bulan November paling banyak makan tanggal berapa dan apa aja?', correction: 'bukan makan tapi jajan', planCorrected: 'Bulan November paling banyak jajan tanggal berapa dan apa aja?' },
+    { first: 'Bulan Oktober paling banyak jajan tanggal berapa dan apa aja?', correction: 'ganti November', planCorrected: 'Bulan November paling banyak jajan tanggal berapa dan apa aja?' },
+    { first: 'Bulan November paling banyak makan tanggal berapa dan apa aja?', correction: 'harusnya jajan', planCorrected: null },
+    { first: 'Bulan November paling banyak jajan tanggal berapa dan apa aja?', correction: 'yang sebelumnya aja', planCorrected: null },
+  ];
+  for (const chain of chains) {
+    setup(); const { year } = novemberSeed();
+    aiSpecAnswer = NOV_PEAK_SPEC(year);
+    aiAnswerText = `Paling banyak 22 November ${year} Rp53.266.`;
+    await send(chain.first);
+    aiSpecAnswer = chain.planCorrected
+      ? JSON.stringify({ correctedQuestion: chain.planCorrected, steps: [JSON.parse(NOV_PEAK_SPEC(year))], mustAnswer: ['tanggal tertinggi', 'total', 'detail transaksi'] })
+      : NOV_PEAK_SPEC(year);
+    aiAnswerText = `Paling banyak jajan 22 November ${year}, total Rp53.266 dari 4 transaksi.`;
+    await send(chain.correction);
+    const reply = latestReply();
+    assert(reply.includes('22 November') && reply.includes('53.266'), `${chain.correction} -> ${reply}`);
+    for (const title of ['kopi susu', 'roti bakar', 'momoyo', 'gorengan']) {
+      assert(reply.toLowerCase().includes(title), `${chain.correction}: detail ${title} missing: ${reply}`);
+    }
+    assert(active().length === 9, 'correction must not mutate transactions');
+  }
+});
+
+Deno.test('shared-engine bank: follow-up state (detail/termahal/akun/total/periode sebelum/banding)', async () => {
+  const cases: Array<[string, string[]]> = [
+    ['apa aja yang dibeli?', ['kopi susu', 'gorengan', '53.266']],
+    ['tampilkan detailnya', ['roti bakar', 'momoyo']],
+    ['yang paling mahal apa?', ['momoyo', '18.000']],
+    ['pakai akun apa?', ['Cash', 'Seabank']],
+    ['total semuanya berapa?', ['103.266']],
+    ['kalau minggu sebelumnya?', ['40.000']],
+    ['bandingkan sama Oktober', ['103.266', '40.000', '63.266']],
+  ];
+  for (const [msg, expected] of cases) {
+    setup(); const { year } = novemberSeed();
+    aiSpecAnswer = NOV_PEAK_SPEC(year);
+    aiAnswerText = `Paling banyak jajan 22 November ${year} Rp53.266 dari 4 transaksi.`;
+    await send('Bulan November paling banyak jajan tanggal berapa dan apa aja?');
+    aiCalls = [];
+    await send(msg);
+    const reply = latestReply();
+    for (const text of expected) assert(reply.includes(text), `${msg}: expected ${text} in ${reply}`);
+    assert(aiCalls.length === 0, `${msg} from state must be deterministic, got ${aiCalls.length} AI calls`);
+  }
+});
+
+Deno.test('shared-engine bank: multi-intent plan multi-step + placeholder topDate', async () => {
+  setup(); const { year } = novemberSeed();
+  aiSpecAnswer = JSON.stringify({
+    steps: [
+      { tool: 'query_transactions', args: { category: 'Jajan', type: 'expense', dateFrom: `${year}-11-01`, dateTo: `${year}-11-30`, groupBy: 'day', metric: 'sum', order: 'desc', limit: 5 } },
+      { tool: 'query_transactions', args: { category: 'Jajan', type: 'expense', dateFrom: '$prev.topDate', dateTo: '$prev.topDate', groupBy: 'none', metric: 'sum', sort: 'amount', limit: 31 } },
+    ],
+    mustAnswer: ['tanggal tertinggi', 'total', 'detail transaksi'],
+  });
+  aiAnswerText = `Jajan November paling gede 22 November ${year} Rp53.266.`;
+  await send('November jajan paling gede hari apa, sebutin transaksinya');
+  let reply = latestReply();
+  for (const title of ['kopi susu', 'roti bakar', 'momoyo', 'gorengan']) {
+    assert(reply.toLowerCase().includes(title), `multi-step detail ${title} missing: ${reply}`);
+  }
+  const log = db.whatsapp_message_logs.at(-1).parsed;
+  assert(log.aiLog?.tools?.length === 2, JSON.stringify(log.aiLog));
+  assert(log.state?.selected?.ids?.length === 4, JSON.stringify(log.state?.selected));
+  // Plan di luar allowlist ditolak, tidak dieksekusi.
+  aiSpecAnswer = JSON.stringify({ steps: [{ tool: 'query_transactions', args: { sql: 'DROP TABLE transactions' } }] });
+  await send('menurutmu pengeluaran bulan ini sudah berapa totalnya?');
+  const ctx = aiCalls.at(-1)!.context;
+  assert(!ctx.includes('Hasil query langkah'), ctx.slice(0, 300));
+  assert(active().length === 9, 'rejected plan must not mutate transactions');
+});
+
+Deno.test('shared-engine bank: pindah topik melepas state lama + isolasi antar pengguna', async () => {
+  setup(); const { year } = novemberSeed();
+  aiSpecAnswer = NOV_PEAK_SPEC(year);
+  aiAnswerText = `Paling banyak jajan 22 November ${year} Rp53.266.`;
+  await send('Bulan November paling banyak jajan tanggal berapa dan apa aja?');
+  // Pengguna lain tidak mewarisi state pengguna pertama.
+  await sendRaw({ sender: '628999999999', message: 'apa aja yang dibeli?', id: 'iso-1' });
+  assert(!latestReply().includes('kopi susu'), `state leaked to other user: ${latestReply()}`);
+  // Pindah topik eksplisit: selected tanggal November dibuang.
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', titleContains: 'momoyo', type: 'expense', groupBy: 'none', metric: 'sum', limit: 5 });
+  aiAnswerText = 'Total Momoyo Rp18.000.';
+  await send('total momoyo berapa');
+  const state = db.whatsapp_message_logs.at(-1).parsed.state;
+  assert(state?.entities?.titleContains === 'momoyo', JSON.stringify(state));
+  assert(!state?.selected?.date, `stale selected date kept: ${JSON.stringify(state?.selected)}`);
+});
+
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });
