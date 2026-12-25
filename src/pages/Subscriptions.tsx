@@ -28,6 +28,7 @@ import {
   type SubscriptionRecord,
 } from '../lib/api-subscriptions';
 import { exportSubscriptionsCsv } from '../lib/subscriptions-csv';
+import { jakartaTodayIso, localDateIso } from '../lib/jakartaDate';
 import { supabase } from '../lib/supabase';
 import useSupabaseUser from '../hooks/useSupabaseUser';
 
@@ -59,7 +60,7 @@ function startOfMonthFrom(value?: string | null): string {
   }
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  return monthStart.toISOString().slice(0, 10);
+  return localDateIso(monthStart);
 }
 
 function computeDueSoon(charges: SubscriptionChargeRecord[]) {
@@ -193,7 +194,7 @@ export default function SubscriptionsPage() {
     async function fetchUpcoming() {
       setLoadingUpcoming(true);
       try {
-        const dueFrom = filters.dueFrom ?? new Date().toISOString().slice(0, 10);
+        const dueFrom = filters.dueFrom ?? jakartaTodayIso();
         const params = {
           dueFrom,
           dueTo: filters.dueTo ?? undefined,
@@ -329,7 +330,7 @@ export default function SubscriptionsPage() {
           sort: filters.sort,
         }),
         listUpcoming({
-          dueFrom: filters.dueFrom ?? new Date().toISOString().slice(0, 10),
+          dueFrom: filters.dueFrom ?? jakartaTodayIso(),
           dueTo: filters.dueTo ?? undefined,
           includePaid: false,
         }),

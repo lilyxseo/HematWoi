@@ -25,6 +25,7 @@ import { useWeeklyBudgets } from '../../hooks/useWeeklyBudgets';
 import { useHighlightBudgets, HIGHLIGHT_BUDGETS_QUERY_KEY } from '../../hooks/useHighlightBudgets';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { emitDataInvalidation } from '../../lib/dataInvalidation';
+import { jakartaTodayIso } from '../../lib/jakartaDate';
 import { invalidateBudgetQueries } from '../../lib/queryInvalidation';
 import {
   deleteBudget,
@@ -209,7 +210,7 @@ export default function BudgetsPage() {
       const referencePeriod = `${reference.getUTCFullYear()}-${`${reference.getUTCMonth() + 1}`.padStart(2, '0')}`;
       const currentPeriod = getCurrentPeriod();
       const targetIso = referencePeriod === currentPeriod
-        ? new Date().toISOString().slice(0, 10)
+        ? jakartaTodayIso()
         : reference.toISOString().slice(0, 10);
 
       const preferred = weekly.weeks.find((week) => targetIso >= week.start && targetIso <= week.end);

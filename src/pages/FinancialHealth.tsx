@@ -27,6 +27,7 @@ import { dbCache } from "../lib/sync/localdb";
 import useNetworkStatus from "../hooks/useNetworkStatus";
 import { useRepo, useDataMode } from "../context/DataContext";
 import { isTransactionDeleted } from "../lib/transactionUtils";
+import { localDateIso } from "../lib/jakartaDate";
 
 type RawRecord = Record<string, any>;
 
@@ -286,7 +287,7 @@ function buildDailyExpenseSeries(
   const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
   const endDate = new Date(end.getFullYear(), end.getMonth(), end.getDate());
   while (cursor <= endDate) {
-    const key = cursor.toISOString().slice(0, 10);
+    const key = localDateIso(cursor);
     values.push(totals.get(key) ?? 0);
     cursor.setDate(cursor.getDate() + 1);
   }
@@ -353,8 +354,8 @@ function buildHealthSnapshot(params: {
     transactionsInRange,
     budgetStats,
   } = params;
-  const startIso = start.toISOString().slice(0, 10);
-  const endIso = end.toISOString().slice(0, 10);
+  const startIso = localDateIso(start);
+  const endIso = localDateIso(end);
   const inRange =
     transactionsInRange ??
     transactions.filter(
@@ -405,8 +406,8 @@ function buildHealthSnapshot(params: {
   const endNextMonth = endOfMonth(addMonths(today, 1));
   const remainingDays = Math.max(1, diffInCalendarDays(endNextMonth, today) + 1);
   const monthStart = startOfMonth(today);
-  const monthStartIso = monthStart.toISOString().slice(0, 10);
-  const todayIso = today.toISOString().slice(0, 10);
+  const monthStartIso = localDateIso(monthStart);
+  const todayIso = localDateIso(today);
   const totalExpense = transactions
     .filter(
       (tx) =>
@@ -564,8 +565,8 @@ export default function FinancialHealth() {
       if (mode === "local") {
         return repo.transactions.list();
       }
-      const startIso = start.toISOString().slice(0, 10);
-      const endIso = end.toISOString().slice(0, 10);
+      const startIso = localDateIso(start);
+      const endIso = localDateIso(end);
       const { rows } = await listTransactions({
         period: { preset: "custom", start: startIso, end: endIso },
         pageSize: 5000,
@@ -645,8 +646,8 @@ export default function FinancialHealth() {
     return normalizeBudgets(rows, categoriesById);
   }, [budgetsQuery.data, categoriesById]);
 
-  const startIso = useMemo(() => start.toISOString().slice(0, 10), [start]);
-  const endIso = useMemo(() => end.toISOString().slice(0, 10), [end]);
+  const startIso = useMemo(() => localDateIso(start), [start]);
+  const endIso = useMemo(() => localDateIso(end), [end]);
 
   const transactionsInRange = useMemo(() => {
     if (!normalizedTransactions.length) return [];

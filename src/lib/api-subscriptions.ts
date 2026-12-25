@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { getCurrentUserId } from './session';
+import { jakartaTodayIso, localDateIso } from './jakartaDate';
 
 export type UUID = string;
 
@@ -658,12 +659,12 @@ export async function listUpcoming(
     ensureAuth(userId);
 
     const today = new Date();
-    const defaultFrom = params.dueFrom ?? today.toISOString().slice(0, 10);
+    const defaultFrom = params.dueFrom ?? jakartaTodayIso(today);
     const defaultTo = (() => {
       if (params.dueTo) return params.dueTo;
       const limitDate = new Date(today);
       limitDate.setDate(limitDate.getDate() + 90);
-      return limitDate.toISOString().slice(0, 10);
+      return localDateIso(limitDate);
     })();
 
     const columns = `

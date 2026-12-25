@@ -12,6 +12,7 @@ import {
 import clsx from "clsx";
 import { Calendar, ChevronDown, Loader2, Search } from "lucide-react";
 import CategoryDot from "./CategoryDot";
+import { jakartaTodayIso } from "../../lib/jakartaDate";
 
 const TYPE_LABELS: Record<string, string> = {
   income: "Pemasukan",
@@ -159,8 +160,8 @@ export default function TransactionsFilters({
       period: {
         preset: "custom",
         month: "",
-        start: filter.period.start || new Date().toISOString().slice(0, 10),
-        end: filter.period.end || new Date().toISOString().slice(0, 10),
+        start: filter.period.start || jakartaTodayIso(),
+        end: filter.period.end || jakartaTodayIso(),
       },
     });
   };

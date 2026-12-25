@@ -1584,7 +1584,7 @@ function TransactionFormDialog({ open, onClose, initialData, onSuccess, addToast
     const nextType = base.type || "expense";
     setType(nextType);
     setAmount(formatAmountDisplay(base.amount ?? ""));
-    setDate(toDateInput(base.date) || new Date().toISOString().slice(0, 10));
+    setDate(toDateInput(base.date) || jakartaTodayIso());
     const normalizedCategoryId = base.category_id || "";
     console.log("[edit:select:value]", {
       type: nextType,

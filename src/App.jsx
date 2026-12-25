@@ -45,6 +45,7 @@ import AuthGuard from "./components/AuthGuard";
 import AdminGuard from "./components/AdminGuard";
 import { DataProvider } from "./context/DataContext";
 
+import { jakartaTodayIso } from "./lib/jakartaDate";
 import { supabase } from "./lib/supabase";
 import { syncGuestToCloud } from "./lib/sync";
 import { playChaChing } from "./lib/walletSound";
@@ -1335,7 +1336,7 @@ function AppShell({ prefs, setPrefs }) {
           const ok = window.confirm(`Buat transaksi untuk ${sub.name}?`);
           if (ok) {
             addTx({
-              date: new Date().toISOString().slice(0, 10),
+              date: jakartaTodayIso(),
               type: "expense",
               category: sub.category,
               amount: sub.amount,

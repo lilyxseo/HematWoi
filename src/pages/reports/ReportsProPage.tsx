@@ -28,6 +28,7 @@ import HeatmapCalendar from '../../components/HeatmapCalendar';
 import { useRepo } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import { listAccounts } from '../../lib/api';
+import { jakartaTodayIso } from '../../lib/jakartaDate';
 import {
   buildCsvFiles,
   buildReportData,
@@ -69,8 +70,8 @@ function parseSearchParams(params: URLSearchParams) {
   ]);
   const preset = params.get('range') === 'custom' ? 'custom' : 'month';
   const month = params.get('month') || currentMonthValue();
-  const start = params.get('start') || new Date().toISOString().slice(0, 10);
-  const end = params.get('end') || new Date().toISOString().slice(0, 10);
+  const start = params.get('start') || jakartaTodayIso();
+  const end = params.get('end') || jakartaTodayIso();
   const accounts = params.get('accounts')
     ? params
         .get('accounts')!
@@ -731,8 +732,8 @@ export default function ReportsProPage() {
                           period: {
                             preset: 'custom',
                             month: '',
-                            start: filter.period.start || new Date().toISOString().slice(0, 10),
-                            end: filter.period.end || new Date().toISOString().slice(0, 10),
+                            start: filter.period.start || jakartaTodayIso(),
+                            end: filter.period.end || jakartaTodayIso(),
                           },
                         })
                       }

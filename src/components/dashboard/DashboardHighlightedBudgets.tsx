@@ -10,6 +10,7 @@ import type { PeriodRange } from './PeriodPicker';
 import { useHighlightBudgets } from '../../hooks/useHighlightBudgets';
 import useSupabaseUser from '../../hooks/useSupabaseUser';
 import { getSalarySimulations } from '../../lib/salarySimulationApi';
+import { jakartaTodayIso } from '../../lib/jakartaDate';
 
 interface DashboardHighlightedBudgetsProps {
   period: PeriodRange;
@@ -138,7 +139,7 @@ export default function DashboardHighlightedBudgets({ period }: DashboardHighlig
   const budgetPeriod = useMemo(() => getBudgetPeriod(period), [period]);
   const nextBudgetPeriod = useMemo(() => getNextPeriod(), []);
   const nearMonthEnd = useMemo(() => isNearMonthEnd(), []);
-  const referenceDateIso = period?.end || period?.start || new Date().toISOString().slice(0, 10);
+  const referenceDateIso = period?.end || period?.start || jakartaTodayIso();
   const activeWeekStart = useMemo(
     () => getWeekRangeForIsoDate(referenceDateIso).start,
     [referenceDateIso]
