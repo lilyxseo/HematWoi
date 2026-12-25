@@ -4,7 +4,74 @@
 // Model Groq dipanggil lewat workflow n8n "HematWoi AI" yang memakai
 // credential Groq existing di n8n, jadi tidak ada API key Groq di Supabase.
 
-export type AiAnswer = { ok: true; answer: string } | { ok: false; reason: string };
+export type AiUsage = { prompt: number; completion: number; total: number };
+export type AiCallMeta = { provider: string | null; model: string | null; usage: AiUsage | null };
+export type AiAnswer =
+  | { ok: true; answer: string; meta: AiCallMeta }
+  | { ok: false; reason: string; meta?: AiCallMeta };
+
+// Usage/model/provider dari respons webhook n8n (dinaikkan 2026-12-26 agar
+// token terukur per pesan). Backward-compatible: field absen/rusak -> null,
+// jawaban tetap dipakai. Terima bentuk camelCase n8n (promptTokens) maupun
+// snake_case OpenAI (prompt_tokens).
+export function parseAiCallMeta(data: unknown): AiCallMeta {
+  const d = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+  const clean = (v: unknown) => {
+    const s = typeof v === "string" ? v.trim().slice(0, 120) : "";
+    return s && /^[\w.\-/: ]+$/.test(s) ? s : null;
+  };
+  const u = (d.usage && typeof d.usage === "object" ? d.usage : null) as Record<string, unknown> | null;
+  let usage: AiUsage | null = null;
+  if (u) {
+    const num = (...keys: string[]) => {
+      for (const k of keys) {
+        const n = Number(u[k]);
+        if (Number.isFinite(n) && n >= 0) return Math.round(n);
+      }
+      return null;
+    };
+    const prompt = num("promptTokens", "prompt_tokens", "prompt", "inputTokens", "input_tokens");
+    const completion = num("completionTokens", "completion_tokens", "completion", "outputTokens", "output_tokens");
+    const total = num("totalTokens", "total_tokens", "total");
+    if (prompt !== null || completion !== null || total !== null) {
+      usage = {
+        prompt: prompt ?? 0,
+        completion: completion ?? 0,
+        total: total ?? (prompt ?? 0) + (completion ?? 0),
+      };
+    }
+  }
+  return { provider: clean(d.provider), model: clean(d.model), usage };
+}
+
+// Akumulasi meta beberapa panggilan AI dalam satu pesan user
+// (planner + penjawab): usage dijumlah, provider/model dari panggilan
+// terakhir yang terisi, rincian per panggilan dipertahankan untuk aiLog.
+export function summarizeAiCalls(calls: AiCallMeta[]): {
+  provider: string | null;
+  model: string | null;
+  usage: AiUsage | null;
+  calls: AiCallMeta[];
+} {
+  const withUsage = calls.filter((c) => c.usage);
+  const usage = withUsage.length
+    ? withUsage.reduce<AiUsage>(
+      (acc, c) => ({
+        prompt: acc.prompt + c.usage!.prompt,
+        completion: acc.completion + c.usage!.completion,
+        total: acc.total + c.usage!.total,
+      }),
+      { prompt: 0, completion: 0, total: 0 },
+    )
+    : null;
+  const last = [...calls].reverse();
+  return {
+    provider: last.find((c) => c.provider)?.provider ?? null,
+    model: last.find((c) => c.model)?.model ?? null,
+    usage,
+    calls,
+  };
+}
 
 // Pengetahuan dasar yang ditanam di prompt tahap-1 dan tahap-2 agar semua
 // pertanyaan dijawab sesuai. Sengaja ringkas (kuota Groq dipakai bersama).
@@ -334,8 +401,9 @@ export async function askHematWoiAi(
       // User tidak mau header/branding "AI HematWoi" di balasan; strip bila
       // model tetap menuliskannya di awal jawaban.
       const answer = rawAnswer.replace(/^\s*(?:🤖\s*)?\*?\s*AI\s+HematWoi\s*\*?\s*(?:\n+|$)/i, "").trim();
-      if (!answer) return { ok: false, reason: "empty_answer" };
-      return { ok: true, answer: answer.slice(0, 3500) };
+      const meta = parseAiCallMeta(data);
+      if (!answer) return { ok: false, reason: "empty_answer", meta };
+      return { ok: true, answer: answer.slice(0, 3500), meta };
     } catch (error) {
       last = { ok: false, reason: error instanceof Error ? error.name : "fetch_failed" };
     }
@@ -732,7 +800,7 @@ export function buildAiQuerySpecPrompt(
 // log event, aturan periode + answer completeness. Implementasi tipis per
 // bot (TS di HW, JS di WMS), eksekusi/data tetap terpisah per aplikasi.
 // State HW disimpan di parsed.state log yang ada (tanpa tabel/schema baru);
-// TTL tetap 60 menit sampai user memutuskan menyamakan 2 jam.
+// TTL 2 jam, disamakan dengan My Tri atas keputusan user 2026-12-26.
 
 export const AI_ENGINE_CONTRACT_VERSION = 1;
 export const AI_PROMPT_VERSION = "hw-shared-v1";

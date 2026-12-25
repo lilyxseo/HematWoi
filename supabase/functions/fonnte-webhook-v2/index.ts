@@ -1,6 +1,6 @@
 import { detailedReceipt, parseHistoryDeleteCommand, parseAdjustCommand, quickEditAlias, selectPendingChoice, splitRecordingLines, correctCommandTypo, matchUniqueName } from "./recording.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
-import { AI_BASE_KNOWLEDGE, AI_ENGINE_CONTRACT_VERSION, AI_PROMPT_VERSION, askHematWoiAi, breakdownFollowUpKind, buildAiQuerySpecPrompt, dateBreakdownRequest, daysBetweenIso, deriveFilterFromQuestion, describeFilter, describeState, explicitPeriodFromQuestion, extractAnswerDates, filterFromSpec, filterLabel, formatWhatsAppText, isCorrectionMessage, isDateListFollowUp, isDaysAgoFollowUp, isSmallTalkOrCapability, isSurvivalAdviceQuestion, looksLikeAnalysisQuestion, looksLikeFollowUp, looksLikeIncompleteCommand, mergeCarriedFilter, needsDataQuery, parseAiQueryPlan, reconstructCorrectedQuestion, requestedSubRequests, stateFollowUpKind, stateToFilter, type AiConversationFilter, type AiConversationState, type AiQueryPlan, type AiQuerySpec } from "./ai.ts";
+import { AI_BASE_KNOWLEDGE, AI_ENGINE_CONTRACT_VERSION, AI_PROMPT_VERSION, askHematWoiAi, breakdownFollowUpKind, buildAiQuerySpecPrompt, dateBreakdownRequest, daysBetweenIso, deriveFilterFromQuestion, describeFilter, describeState, explicitPeriodFromQuestion, extractAnswerDates, filterFromSpec, filterLabel, formatWhatsAppText, isCorrectionMessage, isDateListFollowUp, isDaysAgoFollowUp, isSmallTalkOrCapability, isSurvivalAdviceQuestion, looksLikeAnalysisQuestion, looksLikeFollowUp, looksLikeIncompleteCommand, mergeCarriedFilter, needsDataQuery, parseAiQueryPlan, reconstructCorrectedQuestion, requestedSubRequests, stateFollowUpKind, stateToFilter, summarizeAiCalls, type AiCallMeta, type AiConversationFilter, type AiConversationState, type AiQueryPlan, type AiQuerySpec } from "./ai.ts";
 
 type JsonValue = string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[];
 
@@ -4122,8 +4122,8 @@ async function executeAiQuerySpec(
 
 // Konteks percakapan AI terakhir per user+chat, disimpan di parsed log
 // whatsapp_message_logs (pola sesi yang sama dengan calculator/history),
-// TTL 60 menit. Tanpa tabel/schema baru.
-const AI_CONTEXT_TTL_MS = 60 * 60 * 1000;
+// TTL 2 jam (disamakan My Tri, keputusan user 2026-12-26). Tanpa tabel/schema baru.
+const AI_CONTEXT_TTL_MS = 120 * 60 * 1000;
 type AiConversationContext = {
   question: string;
   topicQuestion: string;
@@ -4135,8 +4135,7 @@ type AiConversationContext = {
 };
 
 // State envelope v1 (kontrak bersama HW/WMS) disimpan di parsed.state log
-// terakhir — tanpa tabel/schema baru. TTL tetap 60 menit (keputusan
-// menyamakan 2 jam menunggu user).
+// terakhir — tanpa tabel/schema baru. TTL 2 jam (disamakan My Tri).
 function buildAiState(input: {
   topic: string;
   filter: AiConversationFilter | null;
@@ -4155,7 +4154,7 @@ function buildAiState(input: {
     v: AI_ENGINE_CONTRACT_VERSION as 1,
     app: "hematwoi",
     updatedAt: new Date().toISOString(),
-    ttlSec: 3600,
+    ttlSec: 7200,
     activeIntent: input.intent ?? null,
     topic: input.topic,
     entities: { category: f?.category, account: f?.account, titleContains: f?.titleContains, type: f?.type },
@@ -4172,8 +4171,9 @@ function buildAiState(input: {
 }
 
 // Log event skema bersama untuk evaluasi (kelas kegagalan dihitung dari
-// sini). Tanpa credential/nomor penuh; token/model belum kembali dari
-// webhook n8n (usage null sampai jalur AI dinaikkan — keputusan user).
+// sini). Tanpa credential/nomor penuh; usage/model/provider per pesan dari
+// respons webhook n8n (dinaikkan 2026-12-26), diakumulasi planner+penjawab.
+// Jalur deterministik tercatat usage 0; usage absen dari n8n tetap null.
 function buildAiLog(input: {
   intent: string;
   isCorrection?: boolean;
@@ -4184,15 +4184,18 @@ function buildAiLog(input: {
   missing?: string[];
   fallbackReason?: string | null;
   latencyMs?: number;
+  aiCalls?: AiCallMeta[];
+  deterministic?: boolean;
 }): Record<string, JsonValue> {
+  const aiSummary = summarizeAiCalls(input.aiCalls ?? []);
   return {
     v: AI_ENGINE_CONTRACT_VERSION,
     at: new Date().toISOString(),
     app: "hematwoi",
     intent: input.intent,
     isCorrection: !!input.isCorrection,
-    provider: null,
-    model: null,
+    provider: aiSummary.provider,
+    model: aiSummary.model,
     routing: input.routing,
     tools: (input.tools ?? []) as unknown as JsonValue,
     subRequests: input.subRequests ?? [],
@@ -4200,7 +4203,8 @@ function buildAiLog(input: {
     missing: input.missing ?? [],
     fallbackReason: input.fallbackReason ?? null,
     latencyMs: input.latencyMs ?? null,
-    usage: null,
+    usage: (aiSummary.usage ?? (input.deterministic ? { prompt: 0, completion: 0, total: 0 } : null)) as unknown as JsonValue,
+    aiCalls: aiSummary.calls as unknown as JsonValue,
     promptVersion: AI_PROMPT_VERSION,
   };
 }
@@ -4592,10 +4596,11 @@ async function handleUnknownMessage(
     };
   }
 
-  // Konteks percakapan terakhir (TTL 60 menit) agar pertanyaan lanjutan
+  // Konteks percakapan terakhir (TTL 2 jam) agar pertanyaan lanjutan
   // nyambung. "Berapa hari lalu itu" dijawab deterministik dari tanggal
   // jawaban sebelumnya, tidak diserahkan ke tebakan AI.
   const startedAt = Date.now();
+  const aiCalls: AiCallMeta[] = [];
   const conversation = await getLastAiConversation(userId, contextKey, categories, accounts).catch(() => null);
   let isFollowUp = looksLikeFollowUp(message);
   // Correction awareness: pesan koreksi merujuk permintaan sebelumnya.
@@ -4616,6 +4621,7 @@ async function handleUnknownMessage(
         conversation.state ? `State percakapan aktif: ${describeState(conversation.state)}` : "",
       );
       const stage1 = await askHematWoiAi(prompt.question, prompt.context);
+      if (stage1.meta) aiCalls.push(stage1.meta);
       const plan = stage1.ok ? parseAiQueryPlan(stage1.answer) : null;
       const deterministic = reconstructCorrectedQuestion(conversation.topicQuestion, message);
       const corrected = plan?.correctedQuestion ?? deterministic ??
@@ -4779,7 +4785,7 @@ async function handleUnknownMessage(
             topicQuestion: conversation.topicQuestion,
             filter: newFilter as unknown as JsonValue,
             state: state as unknown as JsonValue,
-            aiLog: buildAiLog({ intent: stateKind, routing: "state_followup", tools: [{ name: "query_transactions", status: result.count > 0 ? "ok" : "empty" }], subRequests: requestedSubRequests(message), answered: requestedSubRequests(message), latencyMs: Date.now() - startedAt }),
+            aiLog: buildAiLog({ intent: stateKind, routing: "state_followup", tools: [{ name: "query_transactions", status: result.count > 0 ? "ok" : "empty" }], subRequests: requestedSubRequests(message), answered: requestedSubRequests(message), latencyMs: Date.now() - startedAt, aiCalls, deterministic: aiCalls.length === 0 }),
             answer: reply.slice(0, 3500),
             dates: selectedDate ? [selectedDate] : extractAnswerDates(reply),
           },
@@ -4931,6 +4937,7 @@ async function handleUnknownMessage(
           : "Instruksi: user meminta rincian lanjutan dari topik sebelumnya (filter aktif di konteks tetap berlaku, jangan melebar ke semua pengeluaran). Sajikan rincian dari fakta pasti di atas dengan rapi TANPA menghilangkan baris tanggal/kategori mana pun dan tanpa mengubah urutan tanggal, soroti yang terbesar/terpenting dan artinya singkat. Jangan mengarang angka di luar fakta.",
       ].filter(Boolean).join("\n\n").slice(0, 8000);
       const ai = await askHematWoiAi(message, aiContext, fetch, { retries: 1 });
+      if (ai.meta) aiCalls.push(ai.meta);
       const reply = ai.ok ? formatWhatsAppText(ai.answer, { maxEmoji: 2 }) : built.fallbackReply;
       return {
         reply,
@@ -4940,6 +4947,7 @@ async function handleUnknownMessage(
           querySource: isSurvivalAdviceQuestion(message) ? "survival_advice" : "breakdown_followup",
           aiUsed: ai.ok,
           ...(ai.ok ? {} : { reason: ai.reason }),
+          aiLog: buildAiLog({ intent: isSurvivalAdviceQuestion(message) ? "survival_advice" : "follow_up", routing: "direct", tools: [{ name: "query_transactions", status: "ok" }], subRequests: requestedSubRequests(message), answered: requestedSubRequests(message), latencyMs: Date.now() - startedAt, aiCalls, deterministic: !ai.ok }),
           question: message.slice(0, 500),
           topicQuestion: isSurvivalAdviceQuestion(message) ? message.slice(0, 500) : (conversation?.topicQuestion ?? message.slice(0, 500)),
           filter: (isSurvivalAdviceQuestion(message) ? null : conversation?.filter ?? null) as unknown as JsonValue,
@@ -5003,6 +5011,7 @@ async function handleUnknownMessage(
           conversationText,
         );
         const stage1 = await askHematWoiAi(prompt.question, prompt.context);
+        if (stage1.meta) aiCalls.push(stage1.meta);
         plan = stage1.ok ? parseAiQueryPlan(stage1.answer) : null;
       }
       if (plan) {
@@ -5091,6 +5100,7 @@ ${r.text}`),
   }
 
   const ai = await askHematWoiAi(message, context);
+  if (ai.meta) aiCalls.push(ai.meta);
   if (ai.ok) {
     let reply = formatWhatsAppText(ai.answer, { maxEmoji: 2 });
     // Validator kelengkapan sebelum kirim: tanggal terpilih, total, dan
@@ -5142,6 +5152,7 @@ ${r.text}`),
           answered: subRequests.filter((x) => !missing.includes(x)),
           missing,
           latencyMs: Date.now() - startedAt,
+          aiCalls,
         }),
         answer: reply.slice(0, 3500),
         dates: selectedState?.date ? [selectedState.date, ...extractAnswerDates(reply)] : extractAnswerDates(reply),

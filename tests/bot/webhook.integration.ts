@@ -18,6 +18,8 @@ let aiCalls: Array<{ question: string; context: string }> = [];
 let aiOK = true;
 let aiSpecAnswer: string | null = null;
 let aiAnswerText = '🤖 *AI HematWoi*\n\nPengeluaranmu bulan ini masih aman.';
+let aiMetaSpec: Record<string, unknown> | null = null;
+let aiMetaAnswer: Record<string, unknown> | null = null;
 Deno.env.set('HEMATWOI_AI_WEBHOOK_URL', 'https://n8n.example.test/webhook/hematwoi-ai');
 Deno.env.set('HEMATWOI_AI_SHARED_SECRET', 'test-only-secret');
 globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
@@ -26,9 +28,9 @@ globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
     if (!aiOK) return Promise.resolve(new Response('down', { status: 502 }));
     const body = JSON.parse(String(init?.body));
     if (String(body.question).startsWith('[QUERY_SPEC]')) {
-      return Promise.resolve(Response.json({ answer: aiSpecAnswer ?? '{"source":"none"}' }));
+      return Promise.resolve(Response.json({ answer: aiSpecAnswer ?? '{"source":"none"}', ...(aiMetaSpec ?? {}) }));
     }
-    return Promise.resolve(Response.json({ answer: aiAnswerText }));
+    return Promise.resolve(Response.json({ answer: aiAnswerText, ...(aiMetaAnswer ?? {}) }));
   }
   if (String(url) === 'https://s.bydrz.app/api/wa-gateway/verify-signature') {
     // Mock dashboard pemegang secret: verifikasi HMAC asli.
@@ -51,7 +53,7 @@ globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
   return Promise.resolve(Response.json({ status: deliveryOK }));
 }) as typeof fetch;
 let sequence = 0;
-function setup() { reset(); deliveryOK = true; replies = []; gatewayOK = true; gatewayCalls = []; for (const key of ['WA_SEND_PROVIDER', 'WA_GATEWAY_SEND_URL', 'WA_GATEWAY_SEND_TOKEN', 'BYDRZ_WA_WEBHOOK_SECRET']) Deno.env.delete(key); aiCalls = []; aiOK = true; aiSpecAnswer = null; aiAnswerText = '🤖 *AI HematWoi*\n\nPengeluaranmu bulan ini masih aman.'; }
+function setup() { reset(); deliveryOK = true; replies = []; gatewayOK = true; gatewayCalls = []; for (const key of ['WA_SEND_PROVIDER', 'WA_GATEWAY_SEND_URL', 'WA_GATEWAY_SEND_TOKEN', 'BYDRZ_WA_WEBHOOK_SECRET']) Deno.env.delete(key); aiCalls = []; aiOK = true; aiSpecAnswer = null; aiMetaSpec = null; aiMetaAnswer = null; aiAnswerText = '🤖 *AI HematWoi*\n\nPengeluaranmu bulan ini masih aman.'; }
 async function send(message: string, id: string | undefined = `test-${sequence++}`, extra = {}) {
   return await handler(new Request('http://localhost/webhook', { method: 'POST', body: JSON.stringify({ sender: '628123456789', message, id, ...extra }) }));
 }
@@ -1449,6 +1451,40 @@ Deno.test('shared-engine bank: pindah topik melepas state lama + isolasi antar p
   const state = db.whatsapp_message_logs.at(-1).parsed.state;
   assert(state?.entities?.titleContains === 'momoyo', JSON.stringify(state));
   assert(!state?.selected?.date, `stale selected date kept: ${JSON.stringify(state?.selected)}`);
+});
+
+
+Deno.test('TTL konteks 2 jam + token/model/provider terukur per pesan di aiLog', async () => {
+  setup(); const { year } = novemberSeed();
+  aiSpecAnswer = NOV_PEAK_SPEC(year);
+  aiAnswerText = `Paling banyak jajan 22 November ${year} Rp53.266 dari 4 transaksi.`;
+  aiMetaSpec = { provider: 'groq', model: 'openai/gpt-oss-120b', usage: { promptTokens: 100, completionTokens: 20, totalTokens: 120 } };
+  aiMetaAnswer = { provider: 'groq', model: 'openai/gpt-oss-120b', usage: { prompt_tokens: 200, completion_tokens: 50, total_tokens: 250 } };
+  await send('Bulan November paling banyak jajan tanggal berapa dan apa aja?');
+  let log = db.whatsapp_message_logs.at(-1).parsed;
+  assert(log.state?.ttlSec === 7200, JSON.stringify(log.state));
+  assert(log.aiLog?.provider === 'groq' && log.aiLog?.model === 'openai/gpt-oss-120b', JSON.stringify(log.aiLog));
+  assert(log.aiLog?.usage?.prompt === 300 && log.aiLog?.usage?.completion === 70 && log.aiLog?.usage?.total === 370, JSON.stringify(log.aiLog?.usage));
+  assert(log.aiLog?.aiCalls?.length === 2, JSON.stringify(log.aiLog?.aiCalls));
+  // Umur konteks 90 menit: masih dalam TTL 2 jam, follow-up state nyambung
+  // deterministik dan tercatat usage 0.
+  for (const row of db.whatsapp_message_logs) row.created_at = new Date(Date.now() - 90 * 60 * 1000).toISOString();
+  aiCalls = [];
+  await send('apa aja yang dibeli?');
+  assert(latestReply().includes('kopi susu'), latestReply());
+  assert(aiCalls.length === 0, 'state follow-up must stay deterministic');
+  log = db.whatsapp_message_logs.at(-1).parsed;
+  assert(log.aiLog?.usage?.total === 0, JSON.stringify(log.aiLog));
+  // Lewat 120 menit: konteks kedaluwarsa aman, detail lama tidak bocor.
+  for (const row of db.whatsapp_message_logs) row.created_at = new Date(Date.now() - 121 * 60 * 1000).toISOString();
+  await send('apa aja yang dibeli?');
+  assert(!latestReply().includes('kopi susu'), `expired context leaked: ${latestReply()}`);
+  // Backward-compatible: usage absen dari n8n tetap dijawab, usage null.
+  setup();
+  await send('halo, kamu bisa apa aja?');
+  log = db.whatsapp_message_logs.at(-1).parsed;
+  assert(latestReply().length > 0, 'answer without usage must still reply');
+  assert(log.aiLog && log.aiLog.usage === null && log.aiLog.model === null, JSON.stringify(log.aiLog));
 });
 
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
