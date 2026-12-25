@@ -152,6 +152,27 @@ export function dateBreakdownRequest(text: string): DateBreakdownRequest | null 
   return {};
 }
 
+// Follow-up menanyakan TANGGAL transaksi subjek konteks saja, mis.
+// sesudah "brp kali beli Indomie bulan ini" user bertanya "tanggal brp
+// aja" (laporan 2026-12-25 17.20). Ini BUKAN perintah input/edit tanggal
+// ("tanggal 01/06") dan BUKAN breakdown semua tanggal ("jabarkan
+// tanggalnya", "list tanggal 1-24"): jawab daftar tanggal yang benar-
+// benar ada transaksinya + nominal/jumlah per tanggal, tanpa baris Rp0.
+// Pola di-anchor agar pertanyaan mandiri ber-subjek ("tanggal berapa aja
+// beli indomie bulan ini") tetap jalur AI query biasa.
+const DATE_LIST_FOLLOW_UP = /^(?:tolong\s+|coba\s+)?(?:tanggal|tgl)(?:nya)?\s+(?:brp|berapa|apa)(?:\s+(?:aja|saja))?(?:\s+dong)?$|^(?:tolong\s+|coba\s+)?(?:tanggal|tgl)(?:nya)?\s+(?:kapan|kpn)(?:\s+(?:aja|saja))?(?:\s+dong)?$|^(?:tolong\s+|coba\s+)?(?:list|daftar|sebutin|sebutkan|tampilkan)\s+(?:tanggal|tgl)(?:nya)?(?:\s+dong)?$|^(?:tolong\s+|coba\s+)?(?:tanggal|tgl)(?:nya)?(?:\s+dong)?$|^(?:kapan|kpn)(?:\s+(?:aja|saja))?(?:\s+(?:belinya|transaksinya|itu|nya))?(?:\s+dong)?$|^hari\s+apa(?:\s+(?:aja|saja))?(?:\s+dong)?$|^(?:tanggal|tgl)-?(?:tanggal|tgl)(?:nya)?\s+(?:apa|brp|berapa)(?:\s+(?:aja|saja))?$/;
+
+export function isDateListFollowUp(text: string): boolean {
+  const q = text.toLowerCase().replace(/[?!.,]/g, " ").replace(/\s+/g, " ").trim();
+  if (!q) return false;
+  // Rentang eksplisit / jabaran lengkap tetap breakdown per tanggal.
+  if (/\d{1,2}\s*(?:-|–|sd|sampai|hingga)\s*\d{1,2}/.test(q)) return false;
+  if (/\b(jabarkan|jabarin|rincikan|detailkan|per tanggal|dari awal)\b/.test(q)) return false;
+  // "kapan" sendirian ambigu (ditangani isDaysAgoFollowUp bila berujukan).
+  if (/^(kapan|kpn)$/.test(q)) return false;
+  return DATE_LIST_FOLLOW_UP.test(q);
+}
+
 export function breakdownFollowUpKind(text: string): "category" | "account" | "day" | "month" | "title" | "detail" | "largest" | "smallest" | null {
   const q = text.toLowerCase().replace(/[?!.,]/g, " ").replace(/\s+/g, " ").trim();
   const m = q.match(BREAKDOWN_FOLLOW_UP);
@@ -185,6 +206,7 @@ export function looksLikeFollowUp(text: string): boolean {
   if (!q.includes("?") && /\b(enak|kenyang|seru|asik|mantap|capek|lelah|laper|lapar)\b/.test(q) &&
     !/\b(berapa|brp|total|habis|boros)\b/.test(q)) return false;
   if (isDaysAgoFollowUp(q)) return true;
+  if (isDateListFollowUp(q)) return true;
   if (breakdownFollowUpKind(q)) return true;
   if (dateBreakdownRequest(q)) return true;
   if (/^(jabarkan|rincikan|detailkan|list|daftar)\b/.test(q)) return true;
@@ -491,11 +513,62 @@ const FILTER_STOPWORDS = new Set([
   "enak", "banget", "aku", "saya", "tadi", "barusan", "sampe", "sampai",
   "gajian", "cukup", "aman", "hemat", "tips", "saran", "kenapa", "mana",
   "terakhirnya", "dongnya", "ganti", "topik", "luar", "itu", "ini",
+  // Frekuensi/tanggal follow-up: "brp kali beli indomie" subjeknya
+  // indomie, bukan "kali indomie"; "tanggal brp aja" tanpa subjek.
+  "kali", "sering", "frekuensi", "tgl", "kpn",
 ]);
 
 function isoDate(year: number, monthIndex: number, day: number): string {
   const d = new Date(Date.UTC(year, monthIndex, day));
   return d.toISOString().slice(0, 10);
+}
+
+// Periode yang disebut EKSPLISIT di pertanyaan, dihitung pasti dari
+// tanggal hari ini Asia/Jakarta. "Bulan ini" = tanggal 1 s.d. HARI INI
+// (bukan akhir bulan): spec AI tahap-1 pernah mengarang dateTo sampai
+// 30 Des saat hari ini 25 Des sehingga label jawaban "01-30 Des" salah
+// (laporan 2026-12-25). Periode eksplisit ini menimpa spec AI.
+export type ExplicitPeriod = { dateFrom: string; dateTo: string; periodLabel: string };
+export function explicitPeriodFromQuestion(question: string, today: string): ExplicitPeriod | null {
+  const q = question.toLowerCase().replace(/[?!.,]/g, " ").replace(/\s+/g, " ").trim();
+  if (!q) return null;
+  const [year, month, day] = today.split("-").map(Number);
+  const lastDays = q.match(/(\d{1,3})\s*hari terakhir/);
+  if (/(bulan|bln) ini/.test(q) && /(bulan|bln) lalu/.test(q)) {
+    return { dateFrom: isoDate(year, month - 2, 1), dateTo: today, periodLabel: "bulan lalu s.d. bulan ini" };
+  }
+  if (/(bulan|bln) lalu/.test(q)) {
+    return { dateFrom: isoDate(year, month - 2, 1), dateTo: isoDate(year, month - 1, 0), periodLabel: "bulan lalu" };
+  }
+  if (/(bulan|bln) ini/.test(q)) {
+    return { dateFrom: isoDate(year, month - 1, 1), dateTo: today, periodLabel: "bulan ini" };
+  }
+  if (/minggu lalu/.test(q)) {
+    const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
+    const monday = new Date(Date.UTC(year, month - 1, day - ((dow + 6) % 7) - 7));
+    return {
+      dateFrom: monday.toISOString().slice(0, 10),
+      dateTo: isoDate(year, month - 1, day - ((dow + 6) % 7) - 1),
+      periodLabel: "minggu lalu",
+    };
+  }
+  if (lastDays) {
+    const n = Math.min(366, Math.max(1, Number(lastDays[1])));
+    return { dateFrom: isoDate(year, month - 1, day - (n - 1)), dateTo: today, periodLabel: `${n} hari terakhir` };
+  }
+  if (/\b(kmrn|kemarin)\b/.test(q)) {
+    const yesterday = isoDate(year, month - 1, day - 1);
+    return { dateFrom: yesterday, dateTo: yesterday, periodLabel: "kemarin" };
+  }
+  if (/minggu ini/.test(q)) {
+    const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
+    const monday = new Date(Date.UTC(year, month - 1, day - ((dow + 6) % 7)));
+    return { dateFrom: monday.toISOString().slice(0, 10), dateTo: today, periodLabel: "minggu ini" };
+  }
+  if (/\bhari ini\b/.test(q)) {
+    return { dateFrom: today, dateTo: today, periodLabel: "hari ini" };
+  }
+  return null;
 }
 
 // Turunkan filter dari pertanyaan teks (konteks lama sebelum filter
@@ -510,45 +583,10 @@ export function deriveFilterFromQuestion(
 ): AiConversationFilter | null {
   const q = question.toLowerCase().replace(/[?!.,]/g, " ").replace(/\s+/g, " ").trim();
   if (!q) return null;
-  const [year, month, day] = today.split("-").map(Number);
-  let dateFrom: string | undefined;
-  let dateTo: string | undefined;
-  let periodLabel: string | undefined;
-  const lastDays = q.match(/(\d{1,3})\s*hari terakhir/);
-  if (/(bulan|bln) ini/.test(q) && /(bulan|bln) lalu/.test(q)) {
-    dateFrom = isoDate(year, month - 2, 1);
-    dateTo = today;
-    periodLabel = "bulan lalu s.d. bulan ini";
-  } else if (/(bulan|bln) lalu/.test(q)) {
-    dateFrom = isoDate(year, month - 2, 1);
-    dateTo = isoDate(year, month - 1, 0);
-    periodLabel = "bulan lalu";
-  } else if (/(bulan|bln) ini/.test(q)) {
-    dateFrom = isoDate(year, month - 1, 1);
-    dateTo = today;
-    periodLabel = "bulan ini";
-  } else if (/minggu lalu/.test(q)) {
-    const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
-    const monday = new Date(Date.UTC(year, month - 1, day - ((dow + 6) % 7) - 7));
-    dateFrom = monday.toISOString().slice(0, 10);
-    dateTo = isoDate(year, month - 1, day - ((dow + 6) % 7) - 1);
-    periodLabel = "minggu lalu";
-  } else if (lastDays) {
-    const n = Math.min(366, Math.max(1, Number(lastDays[1])));
-    dateFrom = isoDate(year, month - 1, day - (n - 1));
-    dateTo = today;
-    periodLabel = `${n} hari terakhir`;
-  } else if (/\b(kmrn|kemarin)\b/.test(q)) {
-    dateFrom = isoDate(year, month - 1, day - 1);
-    dateTo = dateFrom;
-    periodLabel = "kemarin";
-  } else if (/minggu ini/.test(q)) {
-    const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
-    const monday = new Date(Date.UTC(year, month - 1, day - ((dow + 6) % 7)));
-    dateFrom = monday.toISOString().slice(0, 10);
-    dateTo = today;
-    periodLabel = "minggu ini";
-  }
+  const explicitPeriod = explicitPeriodFromQuestion(question, today);
+  const dateFrom = explicitPeriod?.dateFrom;
+  const dateTo = explicitPeriod?.dateTo;
+  const periodLabel = explicitPeriod?.periodLabel;
   const category = categoryNames.find((n) => n && new RegExp(`(^|\\s)${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`).test(q));
   const account = accountNames.find((n) => n && new RegExp(`(^|\\s)${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`).test(q));
   let rest = ` ${q} `;
@@ -654,7 +692,7 @@ export function buildAiQuerySpecPrompt(
         : []),
       "Skema query yang diizinkan (JSON):",
       '{"source":"transactions|goals|debts|subscriptions|budgets|accounts|none","dateFrom":"YYYY-MM-DD","dateTo":"YYYY-MM-DD","category":"nama kategori","account":"nama akun","titleContains":"kata pada judul","type":"expense|income","weekday":0,"groupBy":"none|day|category|title|account|month|weekday","metric":"sum|count|avg|max|min","order":"desc|asc","sort":"date|amount","limit":10}',
-      "Aturan: weekday 0=Minggu,1=Senin,2=Selasa,3=Rabu,4=Kamis,5=Jumat,6=Sabtu. dateFrom/dateTo inklusif, maks rentang 366 hari; untuk 'bulan lalu' pakai tanggal 1 sampai akhir bulan lalu, 'sebulan terakhir/30 hari' pakai 30 hari terakhir, 'minggu ini' Senin minggu ini sampai hari ini, tanpa keterangan waktu pakai 30 hari terakhir, KECUALI pertanyaan 'terakhir/kapan terakhir ...' yang harus memakai 366 hari terakhir (dateFrom = hari ini dikurangi 365 hari), sort=date, order=desc, groupBy=none, limit=5, titleContains=item yang ditanya, supaya transaksi terakhir ketemu walau sudah lama. Untuk bensin/BBM cukup titleContains=bensin, backend memperluas sinonimnya (pertalite/pertamax/solar/dll). category/account hanya bila user menyebut kategori/akun tertentu. titleContains untuk item tertentu mis. kopi. groupBy day untuk 'hari apa paling banyak', category untuk per kategori, title untuk per item, weekday untuk per hari dalam seminggu. metric max untuk transaksi/hari terbesar. Bila pertanyaan tidak butuh data (sapaan/umum), source=none. Field yang tidak perlu boleh dihilangkan.",
+      "Aturan: weekday 0=Minggu,1=Senin,2=Selasa,3=Rabu,4=Kamis,5=Jumat,6=Sabtu. dateFrom/dateTo inklusif, maks rentang 366 hari; untuk 'bulan ini' pakai tanggal 1 bulan ini sampai HARI INI (bukan akhir bulan), 'bulan lalu' pakai tanggal 1 sampai akhir bulan lalu, 'sebulan terakhir/30 hari' pakai 30 hari terakhir, 'minggu ini' Senin minggu ini sampai hari ini, tanpa keterangan waktu pakai 30 hari terakhir, KECUALI pertanyaan 'terakhir/kapan terakhir ...' yang harus memakai 366 hari terakhir (dateFrom = hari ini dikurangi 365 hari), sort=date, order=desc, groupBy=none, limit=5, titleContains=item yang ditanya, supaya transaksi terakhir ketemu walau sudah lama. Untuk bensin/BBM cukup titleContains=bensin, backend memperluas sinonimnya (pertalite/pertamax/solar/dll). category/account hanya bila user menyebut kategori/akun tertentu. titleContains untuk item tertentu mis. kopi. groupBy day untuk 'hari apa paling banyak', category untuk per kategori, title untuk per item, weekday untuk per hari dalam seminggu. metric max untuk transaksi/hari terbesar. Bila pertanyaan tidak butuh data (sapaan/umum), source=none. Field yang tidak perlu boleh dihilangkan.",
       `Kategori yang ada: ${categoryNames.slice(0, 40).join(", ") || "-"}`,
       `Akun yang ada: ${accountNames.slice(0, 20).join(", ") || "-"}`,
     ].join("\n"),

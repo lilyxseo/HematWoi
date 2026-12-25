@@ -1165,5 +1165,78 @@ Deno.test('bank: saran bertahan slang sampe gajian satu panggilan fakta pasti', 
   assert(aiCalls[0].context.includes('Batas aman'), aiCalls[0].context);
 });
 
+Deno.test('bank: rantai Indomie — tanggal brp aja daftar tanggal konteks, bukan error format (laporan 2026-12-25 17.20)', async () => {
+  setup();
+  const jakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const thisMonthDay = (day: number) => iso(new Date(jakarta.getFullYear(), jakarta.getMonth(), day));
+  const todayDay = jakarta.getDate();
+  const todayIso = iso(jakarta);
+  // Indomie bulan ini: total Rp27.500 seperti transkrip; pengeluaran lain
+  // besar di tanggal sama tidak boleh ikut.
+  const indomieDays = [...new Set([todayDay, Math.max(1, todayDay - 3), Math.max(1, todayDay - 7)])].sort((a, b) => a - b);
+  const indomieAmounts = [15000, 7500, 5000].slice(0, indomieDays.length);
+  // Sesuaikan agar total tetap 27.500 walau awal bulan tanggal berimpit.
+  indomieAmounts[0] += 27500 - indomieAmounts.reduce((a, b) => a + b, 0);
+  const indomie = indomieDays.map((day, i) => ({
+    id: `in${i}`, user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id',
+    type: 'expense', amount: indomieAmounts[i], date: thisMonthDay(day), title: 'Indomie',
+  }));
+  db.transactions = [
+    ...indomie,
+    { id: 'ox1', user_id: 'user-1', category_id: 'food-id', account_id: 'cash-id', type: 'expense', amount: 500000, date: thisMonthDay(indomieDays[0]), title: 'belanja besar' },
+  ];
+  const txCountBefore = active().length;
+  // 1) "kapan terakhir beli Indomie" benar seperti transkrip.
+  const lastAmount = indomieAmounts[indomieAmounts.length - 1];
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', titleContains: 'indomie', type: 'expense', sort: 'date', order: 'desc', groupBy: 'none', metric: 'sum', limit: 5 });
+  aiAnswerText = `*Terakhir beli Indomie:*\n${todayIso}, Rp${lastAmount.toLocaleString('id-ID')} (kategori Makan, akun Cash).`;
+  await send('kapan terakhir beli Indomie');
+  assert(latestReply().includes(todayIso), latestReply());
+  // 2) "brp kali beli Indomie bulan ini": spec AI sengaja mengarang
+  //    dateTo akhir bulan (30) — backend wajib menormalkan ke hari ini
+  //    agar label/query 01 s.d. hari ini, bukan 01-30.
+  aiSpecAnswer = JSON.stringify({ source: 'transactions', titleContains: 'indomie', type: 'expense', dateFrom: thisMonthDay(1), dateTo: thisMonthDay(30), groupBy: 'none', metric: 'count', limit: 10 });
+  aiAnswerText = `*Beli Indomie bulan ini (01-${String(todayDay).padStart(2, '0')}):*\n${indomie.length} kali. Total Rp27.500.`;
+  await send('brp kali beli Indomie bulan ini');
+  const stage2Ctx = aiCalls.at(-1)!.context;
+  assert(stage2Ctx.includes(`Periode ${thisMonthDay(1)} s.d. ${todayIso}`), stage2Ctx);
+  assert(!stage2Ctx.includes(`s.d. ${thisMonthDay(30)}`), stage2Ctx);
+  const savedFilter = db.whatsapp_message_logs.at(-1).parsed.filter;
+  assert(savedFilter?.titleContains === 'indomie' && savedFilter?.dateTo === todayIso, JSON.stringify(savedFilter));
+  // 3) "tanggal brp aja" + variannya: daftar tanggal Indomie saja,
+  //    deterministik 0 panggilan AI, tanpa Rp0, tanpa error format.
+  for (const msg of ['tanggal brp aja', 'tanggal berapa saja', 'tgl brp aja', 'tanggalnya kapan aja', 'hari apa aja', 'list tanggalnya', 'kapan aja belinya']) {
+    aiCalls = [];
+    await send(msg);
+    const reply = latestReply();
+    assert(!reply.includes('Format tanggal tidak valid'), `${msg} -> ${reply}`);
+    assert(reply.includes('Tanggal transaksi Indomie'), `${msg} -> ${reply}`);
+    assert(!reply.includes('Rp0'), `${msg} must not list empty dates: ${reply}`);
+    assert(!reply.includes('500.000'), `${msg} must stay on Indomie filter: ${reply}`);
+    const dateLines = reply.split('\n').filter((l: string) => l.startsWith('• '));
+    assert(dateLines.length === indomieDays.length, `${msg}: expected ${indomieDays.length} date lines: ${reply}`);
+    assert(reply.includes('Total: Rp27.500'), `${msg} -> ${reply}`);
+    assert(aiCalls.length === 0, `${msg} must be deterministic, got ${aiCalls.length} AI calls`);
+  }
+  assert(active().length === txCountBefore, 'date list follow-up must not mutate transactions');
+  // 4) Tanpa konteks aktif: klarifikasi ramah, bukan error format, 0 AI.
+  for (const msg of ['tanggal brp aja', 'kapan aja belinya']) {
+    setup();
+    await send(msg);
+    assert(latestReply().includes('Maksudnya yang mana'), `${msg} -> ${latestReply()}`);
+    assert(!latestReply().includes('Format tanggal'), latestReply());
+    assert(aiCalls.length === 0, `${msg} without context must not call AI`);
+  }
+  // 5) Perintah input tanggal eksplisit tetap edit tanggal transaksi
+  //    terakhir, termasuk error format untuk percobaan angka yang salah.
+  setup();
+  await send('makan 25rb cash');
+  await send('tanggal 01/06');
+  assert(latestReply().includes('Tanggal Berhasil Diubah'), latestReply());
+  await send('tanggal 32/13');
+  assert(latestReply().includes('Format tanggal tidak valid'), latestReply());
+});
+
 // The fake is intentionally scoped to this test process; never calls real WhatsApp APIs.
 Deno.test('cleanup network stub', () => { globalThis.fetch = originalFetch; });

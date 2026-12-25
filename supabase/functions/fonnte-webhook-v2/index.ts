@@ -1,6 +1,6 @@
 import { detailedReceipt, parseHistoryDeleteCommand, parseAdjustCommand, quickEditAlias, selectPendingChoice, splitRecordingLines, correctCommandTypo, matchUniqueName } from "./recording.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
-import { AI_BASE_KNOWLEDGE, askHematWoiAi, breakdownFollowUpKind, buildAiQuerySpecPrompt, dateBreakdownRequest, daysBetweenIso, deriveFilterFromQuestion, describeFilter, extractAnswerDates, filterFromSpec, filterLabel, formatWhatsAppText, isDaysAgoFollowUp, isSmallTalkOrCapability, isSurvivalAdviceQuestion, looksLikeAnalysisQuestion, looksLikeFollowUp, looksLikeIncompleteCommand, mergeCarriedFilter, needsDataQuery, parseAiQuerySpec, type AiConversationFilter, type AiQuerySpec } from "./ai.ts";
+import { AI_BASE_KNOWLEDGE, askHematWoiAi, breakdownFollowUpKind, buildAiQuerySpecPrompt, dateBreakdownRequest, daysBetweenIso, deriveFilterFromQuestion, describeFilter, explicitPeriodFromQuestion, extractAnswerDates, filterFromSpec, filterLabel, formatWhatsAppText, isDateListFollowUp, isDaysAgoFollowUp, isSmallTalkOrCapability, isSurvivalAdviceQuestion, looksLikeAnalysisQuestion, looksLikeFollowUp, looksLikeIncompleteCommand, mergeCarriedFilter, needsDataQuery, parseAiQuerySpec, type AiConversationFilter, type AiQuerySpec } from "./ai.ts";
 
 type JsonValue = string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[];
 
@@ -4272,6 +4272,63 @@ async function buildDailyBreakdownReply(
   return { reply, total, count: txs.length, lastTxDate };
 }
 
+// Daftar tanggal transaksi subjek konteks untuk follow-up "tanggal brp
+// aja" / "kapan aja belinya": hanya tanggal yang benar-benar ada
+// transaksinya (terurut naik, nominal + jumlah per tanggal, total
+// konsisten), TANPA baris Rp0 — itu breakdown "jabarkan tanggalnya".
+async function buildTransactionDateListReply(
+  userId: string,
+  filter: AiConversationFilter | null,
+  range: { start: string; end: string; label: string },
+  categories: Array<{ id: string; name: string }>,
+  accounts: Array<{ id: string; name: string; type: string }>,
+): Promise<{ reply: string; total: number; count: number; lastTxDate: string | null }> {
+  const base = supabase.from("transactions")
+    .select("date,title,amount,category_id,account_id")
+    .eq("user_id", userId).is("deleted_at", null)
+    .gte("date", range.start).lte("date", range.end);
+  const query = applyConversationFilter(base, filter, categories, accounts);
+  const label = filterLabel(filter);
+  const typeLabel = filter?.type === "income" ? "pemasukan" : "pengeluaran";
+  const subject = label || typeLabel;
+  if (!query) {
+    return {
+      reply: `Belum ada transaksi ${subject} pada ${formatIndonesianDate(range.start)} s.d. ${formatIndonesianDate(range.end)}.`,
+      total: 0, count: 0, lastTxDate: null,
+    };
+  }
+  const { data, error } = await query.order("date", { ascending: true }).limit(5000);
+  if (error) throw error;
+  const txs = (data ?? []) as Array<Record<string, JsonValue>>;
+  const byDate = new Map<string, { total: number; count: number }>();
+  for (const t of txs) {
+    const g = byDate.get(String(t.date)) ?? { total: 0, count: 0 };
+    g.total += Number(t.amount ?? 0);
+    g.count += 1;
+    byDate.set(String(t.date), g);
+  }
+  const total = txs.reduce((sum, t) => sum + Number(t.amount ?? 0), 0);
+  if (txs.length === 0) {
+    return {
+      reply: `Belum ada transaksi ${subject} pada ${formatIndonesianDate(range.start)} s.d. ${formatIndonesianDate(range.end)} (${range.label}).`,
+      total: 0, count: 0, lastTxDate: null,
+    };
+  }
+  const lines = [...byDate.keys()].sort().map((date) => {
+    const g = byDate.get(date)!;
+    return `• ${formatIndonesianDate(date)}: ${formatIDR(g.total)} (${g.count}x)`;
+  });
+  const reply = [
+    `*Tanggal transaksi ${subject} (${range.label}):*`,
+    `${formatIndonesianDate(range.start)} s.d. ${formatIndonesianDate(range.end)}`,
+    "",
+    ...lines,
+    "",
+    `*Total: ${formatIDR(total)}* (${txs.length} transaksi, ${byDate.size} tanggal)`,
+  ].join("\n");
+  return { reply, total, count: txs.length, lastTxDate: String(txs[txs.length - 1].date) };
+}
+
 // Agregat pengeluaran per kategori/akun/hari/item pada periode, dihitung
 // deterministik dari data user. Dipakai sebagai angka pasti untuk AI dan
 // jaring pengaman bila AI gagal.
@@ -4451,6 +4508,49 @@ async function handleUnknownMessage(
     ].filter(Boolean).join("\n")
     : "";
 
+  // Follow-up daftar tanggal subjek konteks ("tanggal brp aja" sesudah
+  // "brp kali beli Indomie bulan ini", laporan 2026-12-25 17.20):
+  // filter + periode topik sebelumnya dipakai apa adanya, jawab tanggal
+  // yang ada transaksinya saja secara deterministik. Tanpa konteks,
+  // klarifikasi ramah di atas sudah menangani (bukan error format).
+  if (isDateListFollowUp(message) && conversation) {
+    try {
+      const filter = conversation.filter ??
+        deriveFilterFromQuestion(conversation.topicQuestion, getTodayJakarta(), categories.map((c) => c.name), accounts.map((a) => a.name));
+      const period = filter?.dateFrom
+        ? { start: filter.dateFrom, end: shiftDateString(filter.dateTo ?? getTodayJakarta(), 1), label: filter.periodLabel ?? "periode sebelumnya" }
+        : periodFromConversation(conversation.topicQuestion);
+      const rangeStart = period.start;
+      // Periode berjalan tidak boleh melewati hari ini (konteks lama bisa
+      // menyimpan dateTo akhir bulan dari spec AI yang mengarang).
+      const today = getTodayJakarta();
+      let rangeEnd = shiftDateString(period.end, -1);
+      if (rangeEnd > today && !/lalu/.test(period.label)) rangeEnd = today;
+      const built = await buildTransactionDateListReply(
+        userId,
+        filter,
+        { start: rangeStart, end: rangeEnd, label: period.label },
+        categories,
+        accounts,
+      );
+      return {
+        reply: built.reply,
+        parsedLog: {
+          command: "ai_unknown_question",
+          answered: true,
+          querySource: "date_list_followup",
+          question: message.slice(0, 500),
+          topicQuestion: conversation.topicQuestion,
+          filter: { ...(filter ?? {}), dateFrom: rangeStart, dateTo: rangeEnd, periodLabel: period.label } as unknown as JsonValue,
+          answer: built.reply.slice(0, 3500),
+          dates: built.lastTxDate ? [built.lastTxDate] : [],
+        },
+      };
+    } catch (_error) {
+      // Jatuh ke jalur AI umum di bawah (filter tetap dipaksakan ke spec).
+    }
+  }
+
   // Rincian per tanggal dari topik sebelumnya ("jabarkan tanggal nya dari
   // awal sampai sekarang", "bikin list tanggal nya 1-24 berikut jumlah
   // pengeluaran nya" sesudah "total momoyo bulan ini"): filter entitas +
@@ -4473,6 +4573,11 @@ async function handleUnknownMessage(
         : periodFromConversation(conversation?.topicQuestion ?? message);
       let rangeStart = period.start;
       let rangeEnd = shiftDateString(period.end, -1);
+      // Tanpa rentang eksplisit, periode berjalan berhenti hari ini —
+      // konteks lama bisa menyimpan dateTo akhir bulan dari spec AI.
+      if (!dateReq.rangeStartDay && rangeEnd > getTodayJakarta() && !/lalu/.test(period.label)) {
+        rangeEnd = getTodayJakarta();
+      }
       if (dateReq.rangeStartDay && dateReq.rangeEndDay) {
         const [y, m] = rangeStart.split("-").map(Number);
         const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -4611,9 +4716,18 @@ async function handleUnknownMessage(
       // Follow-up: filter topik sebelumnya dipaksakan deterministik ke
       // spec, walau AI tahap-1 membuangnya (akar bug Momoyo melebar ke
       // semua pengeluaran). Topik/filter baru eksplisit tetap menang.
-      const spec = rawSpec && isFollowUp && conversation?.filter
+      let spec = rawSpec && isFollowUp && conversation?.filter
         ? mergeCarriedFilter(rawSpec, conversation.filter, message, categories.map((c) => c.name), accounts.map((a) => a.name))
         : rawSpec;
+      // Periode eksplisit di pertanyaan dihitung pasti, menimpa tebakan
+      // spec AI: "bulan ini" = 1 s.d. hari ini, bukan sampai akhir bulan
+      // (label jawaban pernah "01-30 Des" saat hari ini 25 Des).
+      const explicitPeriod = spec && spec.source === "transactions"
+        ? explicitPeriodFromQuestion(message, getTodayJakarta())
+        : null;
+      if (spec && explicitPeriod) {
+        spec = { ...spec, dateFrom: explicitPeriod.dateFrom, dateTo: explicitPeriod.dateTo };
+      }
       if (spec && spec.source !== "none") {
         executedFilter = filterFromSpec(
           spec,
@@ -6065,6 +6179,13 @@ function parseLastTransactionQuickEditCommand(normalized: string): LastTransacti
   if (dateMatch) {
     const value = String(dateMatch[1] ?? "").trim();
     if (!value) return null;
+    // Hanya perintah input tanggal eksplisit ("tanggal 01/06",
+    // "tanggal 2026-06-01", termasuk percobaan format angka yang salah
+    // seperti "tanggal 32/13") yang masuk edit tanggal. Pertanyaan
+    // follow-up ("tanggal brp aja", "tanggal berapa saja") BUKAN perintah
+    // edit — dulu ditelan parser ini dan dibalas error format tanggal
+    // (laporan 2026-12-25 17.20); sekarang jatuh ke jalur konteks/AI.
+    if (!isDateLike(value) && !/^[\d][\d\s\/-]*$/.test(value)) return null;
     return { field: "date", value };
   }
 
@@ -10246,6 +10367,16 @@ Deno.serve(async (req: Request) => {
       const editResult = await handleEditTransaction(userId, contextKey, message);
       reply = editResult.reply;
       parsedLog = editResult.parsedLog;
+    } else if (isDateListFollowUp(normalized)) {
+      // "tanggal brp aja" dsb adalah follow-up konteks, bukan perintah
+      // edit tanggal transaksi terakhir — langsung ke jalur konteks/AI
+      // agar tidak ditelan parser perintah mana pun di bawah.
+      console.log("[ROUTE MATCH]", { route: "date_list_followup", normalized, isGroup, contextKey });
+      const { data: aiAccountRows, error: aiAccountError } = await getAccountsBaseQuery(userId, "id,name,type");
+      if (aiAccountError) throw aiAccountError;
+      const unknown = await handleUnknownMessage(userId, message, (aiAccountRows ?? []) as Array<{ id: string; name: string; type: string }>, contextKey);
+      reply = unknown.reply;
+      parsedLog = unknown.parsedLog;
     } else if (parseLastTransactionQuickEditCommand(normalized)) {
       const quickEditCommand = parseLastTransactionQuickEditCommand(normalized)!;
       // "kategori <nama>" adalah pencarian/koreksi berdasarkan kategori dan
