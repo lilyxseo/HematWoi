@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { getCurrentUserId } from './session';
 import { formatCurrency } from './format';
+import { jakartaTodayIso } from './jakartaDate';
 
 export type CarryRule = 'none' | 'carry-positive' | 'carry-all' | 'reset-zero';
 export type BudgetSortKey = 'name' | 'planned' | 'actual' | 'remaining';
@@ -141,7 +142,7 @@ function isRelationMissing(error: any, relation: string): boolean {
 
 function mapBudgetRow(row: Record<string, any>): BudgetRecord {
   const period = row.period_month ?? row.month ?? row.period ?? null;
-  const resolvedPeriod = period ? toISODate(String(period).slice(0, 7)) : new Date().toISOString().slice(0, 10);
+  const resolvedPeriod = period ? toISODate(String(period).slice(0, 7)) : jakartaTodayIso();
   const nameFromRelation = row.category?.name ?? row.categories?.name ?? row.category_name ?? null;
   const planned = parseNumber(row.planned ?? row.amount_planned);
   const rolloverIn = parseNumber(row.rollover_in ?? row.rolloverIn ?? 0);

@@ -46,7 +46,7 @@ import {
 import { formatCurrency } from "../lib/format";
 import { jakartaTodayIso } from "../lib/jakartaDate";
 import { flushQueue, onStatusChange, pending } from "../lib/sync/SyncEngine";
-import { parseCSV } from "../lib/statement";
+import { parseCSV, parseImportDate } from "../lib/statement";
 import { emitDataInvalidation } from "../lib/dataInvalidation";
 import { invalidateTransactionQueries } from "../lib/queryInvalidation";
 
@@ -2060,8 +2060,8 @@ function ImportCSVDialog({ open, onClose, categories, onImported, addToast }) {
           return;
         }
         const rawDate = row.date || row.tanggal || row.Date;
-        const date = rawDate ? new Date(rawDate).toISOString().slice(0, 10) : null;
-        if (!date || Number.isNaN(Date.parse(date))) {
+        const date = parseImportDate(rawDate);
+        if (!date) {
           issues.push(`Baris ${line}: tanggal tidak valid`);
           return;
         }

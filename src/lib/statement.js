@@ -44,21 +44,36 @@ export function parseOFX(text) {
   return { headers: ["date", "amount", "note"], rows };
 }
 
+// Tanggal impor -> "YYYY-MM-DD", atau null bila tidak valid.
+// Jangan pakai new Date(teks).toISOString(): format Indonesia "26/12/2026"
+// melempar RangeError (seluruh impor gagal), dan "05/12/2026" diam-diam
+// terbaca 12 Mei (MM/DD ala AS) sehingga transaksi masuk bulan yang salah.
+export function parseImportDate(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return null;
+  let year, month, day;
+  let match = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/.exec(text)
+    || /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(text);
+  if (match) {
+    [, year, month, day] = match;
+  } else if ((match = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(text))) {
+    [, day, month, year] = match;
+  } else if (/^\d{8}$/.test(text)) {
+    year = text.slice(0, 4); month = text.slice(4, 6); day = text.slice(6, 8);
+  } else {
+    return null;
+  }
+  const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const check = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== iso) return null;
+  return iso;
+}
+
 export function normalizeRows(rows, mapping) {
   return rows.map((r) => {
-    let date = String(r[mapping.date] || "").trim();
-    if (/^\d{8}$/.test(date)) {
-      date = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
-    } else {
-      const d = new Date(date);
-      if (!isNaN(d)) date = d.toISOString().slice(0, 10);
-    }
+    const date = parseImportDate(r[mapping.date]) ?? "";
     const rawAmount = String(r[mapping.amount] ?? "").trim();
     const amount = rawAmount === "" ? NaN : Number(rawAmount);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      const check = new Date(date + "T00:00:00Z");
-      if (Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== date) date = "";
-    } else date = "";
     const note = String(r[mapping.note] || "");
     return { date, amount, note };
   });

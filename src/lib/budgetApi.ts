@@ -6,6 +6,7 @@ import { listCategories as listAllCategories } from './api-categories';
 import type { CategoryRecord } from './api-categories';
 import { buildSupabaseHeaders, createRestUrl } from './supabaseRest';
 import { remove as removeSync } from './sync/SyncEngine';
+import { jakartaTodayIso } from './jakartaDate';
 
 type UUID = string;
 
@@ -89,7 +90,7 @@ function parseBudgetNumeric(value: unknown): number | null {
 
 function normalizePeriodMonth(value?: string | null): string {
   if (!value) {
-    return new Date().toISOString().slice(0, 10);
+    return jakartaTodayIso();
   }
   const iso = String(value);
   if (/^\d{4}-\d{2}-\d{2}/.test(iso)) {
@@ -294,7 +295,7 @@ function normalizeWeeklyBudgetRow(row: RawWeeklyBudgetRow): WeeklyBudgetRow {
     }
   }
 
-  const rawWeekStart = row.week_start ?? new Date().toISOString().slice(0, 10);
+  const rawWeekStart = row.week_start ?? jakartaTodayIso();
   const normalizedWeekStart = getWeekStartForDate(parseIsoDate(rawWeekStart));
 
   const createdAt = row.created_at ? String(row.created_at) : new Date().toISOString();
